@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "name": "Ready-gated pulse",
+  "entry": "main",
+  "nodes": {
+    "main": {"op": "sequence", "steps": ["wait", "ready", "pulse"]},
+    "wait": {"op": "wait", "ms": 1200},
+    "ready": {"op": "wait-ready", "timeoutMs": 3500},
+    "pulse": {"op": "click", "at": {"x": 0.58, "y": 0.58}}
+  }
+}

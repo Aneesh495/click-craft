@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+dist/
+.evidence/
+.DS_Store
+__pycache__/

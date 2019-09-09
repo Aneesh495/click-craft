@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "name": "Click, drag and repeat",
+  "entry": "main",
+  "variables": {
+    "start": {"type": "point", "value": {"x": 0.22, "y": 0.32}},
+    "finish": {"type": "point", "value": {"x": 0.75, "y": 0.65}},
+    "pace": {"type": "milliseconds", "value": 35},
+    "times": {"type": "count", "value": 6}
+  },
+  "nodes": {
+    "main": {"op": "sequence", "steps": ["ready", "click", "drag", "repeat", "wheel"]},
+    "ready": {"op": "wait-ready", "timeoutMs": 1500},
+    "click": {"op": "click", "at": "$start"},
+    "drag": {"op": "drag", "from": "$start", "to": "$finish", "ms": 220, "segments": 10},
+    "repeat": {"op": "repeat", "step": "pulse", "count": "$times"},
+    "pulse": {"op": "sequence", "steps": ["pause", "click"]},
+    "pause": {"op": "wait", "ms": "$pace"},
+    "wheel": {"op": "scroll", "at": "$finish", "lines": -2}
+  }
+}
