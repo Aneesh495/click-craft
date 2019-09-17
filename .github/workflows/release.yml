@@ -1,0 +1,57 @@
+name: Package previews
+
+on:
+  push:
+    tags: ['v*-preview.*']
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: macos-15
+            artifact: Click-Craft-macos-arm64.zip
+          - os: ubuntu-24.04
+            artifact: Click-Craft-linux-x86_64.tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm tag and build
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "v$(cat VERSION)" = "$GITHUB_REF_NAME"
+          make test package
+      - name: Verify exact package outside the checkout
+        shell: bash
+        env:
+          ARCHIVE: ${{ matrix.artifact }}
+        run: |
+          package="$PWD/dist/$ARCHIVE"
+          directory=$(mktemp -d "$RUNNER_TEMP/click-craft.XXXXXX")
+          cd "$directory"
+          if [[ "$ARCHIVE" == *.zip ]]; then
+            /usr/bin/ditto -x -k "$package" .
+            codesign --verify --strict 'Click Craft.app'
+            'Click Craft.app/Contents/MacOS/ClickCraft' --probe
+          else
+            tar -xzf "$package"
+          fi
+          test "$(cat SOURCE)" = "$GITHUB_SHA"
+          ./click-craft --version
+          ./click-craft simulate examples/first-run.json > smoke.json
+          ./click-craft upgrade examples/legacy.json migrated.json
+          python3 -c 'import json; d=json.load(open("smoke.json")); assert d["result"]["reason"] == "complete"; assert d["result"]["requestedCount"] == 27'
+          printf 'invalid\n' > invalid.json
+          if ./click-craft dry-run invalid.json; then exit 1; fi
+      - name: Upload to the existing draft preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ matrix.artifact }}
+        run: |
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          gh release upload "$GITHUB_REF_NAME" "dist/$ARCHIVE"

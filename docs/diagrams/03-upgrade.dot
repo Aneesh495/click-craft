@@ -1,0 +1,12 @@
+digraph ClickCraft {
+  graph [rankdir=LR, bgcolor="transparent", labelloc=t, label="Schema migration", pad=0.25, fontname="Helvetica", fontsize=18];
+  node [shape=box, style="rounded,filled", color="#335574", fillcolor="#e9f1f8", fontname="Helvetica", margin="0.18,0.12"];
+  edge [color="#436683", fontname="Helvetica", fontsize=11];
+  old [label="Version 1 steps"];
+  migration [label="Named graph migration"];
+  new [label="Version 2 profile"];
+  compiler [label="Common planner"];
+  old -> migration;
+  migration -> new;
+  new -> compiler;
+}

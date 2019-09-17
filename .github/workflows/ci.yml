@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    strategy:
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: make doctor test
+      - name: Exercise packaged entry points
+        run: |
+          cli="$(swift build --build-system native --show-bin-path)/click-craft"
+          "$cli" dry-run examples/first-run.json > "$RUNNER_TEMP/plan.json"
+          "$cli" simulate examples/legacy.json > "$RUNNER_TEMP/sim.json"
+          "$cli" upgrade examples/legacy.json "$RUNNER_TEMP/upgraded.json"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["inputCount"] == 27; assert json.load(open(sys.argv[2]))["result"]["reason"] == "complete"' "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/sim.json"
+          printf '%s\n' '{"version":1,"name":"bad","steps":[{"op":"up","at":{"x":0.5,"y":0.5}}]}' > "$RUNNER_TEMP/bad.json"
+          if "$cli" dry-run "$RUNNER_TEMP/bad.json"; then exit 1; fi

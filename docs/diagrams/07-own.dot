@@ -1,0 +1,13 @@
+digraph ClickCraft {
+  graph [rankdir=LR, bgcolor="transparent", labelloc=t, label="Pointer ownership", pad=0.25, fontname="Helvetica", fontsize=18];
+  node [shape=box, style="rounded,filled", color="#335574", fillcolor="#e9f1f8", fontname="Helvetica", margin="0.18,0.12"];
+  edge [color="#436683", fontname="Helvetica", fontsize=11];
+  empty [label="No owned button"];
+  hold [label="Owned left or right button"];
+  stop [label="Cancellation or timeout"];
+  verify [label="Independent reset receipt"];
+  empty -> hold [label="down"];
+  hold -> empty [label="up"];
+  hold -> stop;
+  stop -> verify;
+}
