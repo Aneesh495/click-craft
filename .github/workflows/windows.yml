@@ -1,0 +1,39 @@
+name: Windows offline validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.3.3-release
+          swift-build: 6.3.3-RELEASE
+          cache: false
+      - name: Validate native Windows offline paths
+        shell: pwsh
+        run: |
+          swift --version
+          swift build --jobs 4
+          if ($LASTEXITCODE -ne 0) { throw "Windows Swift build failed" }
+          $bins = (swift build --show-bin-path).Trim()
+          & "$bins/CraftChecks.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Windows core checks failed" }
+          $cli = "$bins/click-craft.exe"
+          $result = & $cli simulate examples/first-run.json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $result.result.reason -ne "complete" -or $result.result.requestedCount -ne 27) {
+            throw "Windows offline replay failed"
+          }
+          & $cli upgrade examples/legacy.json "$env:RUNNER_TEMP`/upgraded.json"
+          if ($LASTEXITCODE -ne 0) { throw "Windows schema upgrade failed" }
+          $result = & $cli capabilities | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $result.platform -ne "Windows" -or $result.nativeInput -ne "disabled") {
+            throw "Windows capability report failed"
+          }
