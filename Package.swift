@@ -14,6 +14,12 @@ var targets: [Target] = [
 #if os(macOS)
 products.append(.executable(name: "ClickCraft", targets: ["CraftDesktop"]))
 targets.append(.executableTarget(name: "CraftDesktop", dependencies: ["CraftCore"]))
+#elseif os(Windows)
+products.append(.executable(name: "click-craft-win", targets: ["CraftWindows"]))
+targets.append(.target(name: "CraftWindowsBridge", linkerSettings: [
+    .linkedLibrary("User32"), .linkedLibrary("Gdi32"),
+]))
+targets.append(.executableTarget(name: "CraftWindows", dependencies: ["CraftCore", "CraftWindowsBridge"]))
 #endif
 
 let package = Package(
