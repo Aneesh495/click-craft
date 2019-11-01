@@ -7,6 +7,10 @@ on:
         type: choice
         options: [demo, pilot, full]
         default: demo
+      macos:
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
 
 permissions: {}
 
@@ -14,7 +18,7 @@ jobs:
   quartz:
     permissions:
       contents: write
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos }}
     timeout-minutes: 68
     env:
       TAG: v0.1.0-preview.1
