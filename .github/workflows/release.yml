@@ -55,3 +55,61 @@ jobs:
         run: |
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
           gh release upload "$GITHUB_REF_NAME" "dist/$ARCHIVE"
+
+  windows:
+    if: github.ref_name != 'v0.1.0-preview.1'
+    runs-on: windows-2025
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.3.3-release
+          swift-build: 6.3.3-RELEASE
+          cache: false
+      - name: Compile from the tagged source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw "Tag source mismatch" }
+          if ("v$(Get-Content VERSION)" -ne $env:GITHUB_REF_NAME) { throw "Tag version mismatch" }
+          swift build -c release --jobs 4
+          if ($LASTEXITCODE -ne 0) { throw "Windows build failed" }
+          $bins = (swift build -c release --show-bin-path).Trim()
+          & "$bins/CraftChecks.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Windows core checks failed" }
+          & packaging/windows.ps1 -Bin $bins -Archive "$env:RUNNER_TEMP/Click-Craft-windows-x86_64.zip"
+      - name: Run the extracted package and verify window receipts
+        shell: pwsh
+        run: |
+          $fresh = Join-Path $env:RUNNER_TEMP "extracted-click-craft"
+          Expand-Archive "$env:RUNNER_TEMP/Click-Craft-windows-x86_64.zip" $fresh
+          if ((Get-Content "$fresh/SOURCE") -ne $env:GITHUB_SHA) { throw "Package source mismatch" }
+          $result = & "$fresh/click-craft.exe" simulate "$fresh/examples/first-run.json" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $result.result.requestedCount -ne 27) { throw "Windows offline smoke failed" }
+          $root = New-Item -ItemType Directory .evidence
+          foreach ($case in @('complete', 'legacy', 'focus', 'stop')) {
+            $scenario = $case
+            $recipe = 'guard-hold'
+            if ($case -eq 'complete') { $recipe = 'first-run' }
+            if ($case -eq 'legacy') { $recipe = 'legacy'; $scenario = 'complete' }
+            $record = Join-Path $root.FullName $case
+            & "$fresh/click-craft-win.exe" --fixture "$fresh/examples/$recipe.json" $record $scenario
+            if ($LASTEXITCODE -ne 0) { throw "Windows canvas scenario failed at $case" }
+            python tools/verify_windows.py $record --source $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) { throw "Windows independent replay failed at $case" }
+          }
+      - name: Preserve Windows receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-receipts
+          path: .evidence
+          include-hidden-files: true
+          if-no-files-found: warn
+      - name: Upload the validated Windows archive
+        shell: pwsh
+        run: |
+          if ((gh release view $env:GITHUB_REF_NAME --json isDraft --jq .isDraft) -ne 'true') { throw "Draft release missing" }
+          gh release upload $env:GITHUB_REF_NAME "$env:RUNNER_TEMP/Click-Craft-windows-x86_64.zip"
