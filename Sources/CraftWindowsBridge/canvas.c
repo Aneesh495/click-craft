@@ -20,6 +20,9 @@
 #define CCW_GENERATION_PROPERTY L"ClickCraft.Generation"
 #define CCW_CANVAS_CLASS L"ClickCraft.InertCanvas.1"
 #define CCW_MAX_EVENTS 120000
+#define CCW_INDEX_BITS 17
+#define CCW_INDEX_MASK ((1U << CCW_INDEX_BITS) - 1U)
+#define CCW_MAX_GENERATION (UINT32_MAX >> CCW_INDEX_BITS)
 
 typedef struct {
     FILE *trace;
@@ -109,13 +112,13 @@ static int decode_mouse(UINT message, WPARAM wparam, const char **kind, int *but
 }
 
 static LRESULT observe(HWND window, Canvas *canvas, UINT message, WPARAM wparam, LPARAM lparam) {
-    uint32_t marker = (uint32_t)(((uint64_t)wparam) >> 32);
-    if (!marker) return DefWindowProcW(window, message, wparam, lparam);
+    uint32_t envelope = (uint32_t)(((uint64_t)wparam) >> 32);
+    if (!envelope) return DefWindowProcW(window, message, wparam, lparam);
     const char *kind = "";
     int button = 0, value = 0;
     int operation = decode_mouse(message, wparam, &kind, &button, &value);
     if (!operation) return 0;
-    if (marker == CCW_MARK_RELEASE) {
+    if (envelope == CCW_MARK_RELEASE) {
         if (operation != CCW_UP || !canvas->held || canvas->held != button) return 0;
         if (fprintf(canvas->trace, "{\"kind\":\"cleanup\",\"token\":%lu,\"pid\":%lu,\"receivedNs\":%llu,"
                             "\"button\":\"%s\"}\n",
@@ -125,6 +128,8 @@ static LRESULT observe(HWND window, Canvas *canvas, UINT message, WPARAM wparam,
         InvalidateRect(window, NULL, FALSE);
         return canvas->failed ? 0 : (LRESULT)CCW_RECEIPT_BASE;
     }
+    uint32_t marker = envelope & CCW_INDEX_MASK;
+    uint32_t generation = envelope >> CCW_INDEX_BITS;
     canvas->armed = 1;
     RECT region;
     POINT point = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
@@ -133,6 +138,8 @@ static LRESULT observe(HWND window, Canvas *canvas, UINT message, WPARAM wparam,
     if (canvas->failed || canvas->stopped || GetForegroundWindow() != window ||
         WaitForSingleObject(canvas->owner, 0) != WAIT_TIMEOUT) {
         invalid = "unavailable";
+    } else if (generation != canvas->generation || !marker) {
+        invalid = "generation-changed";
     } else if (!GetClientRect(window, &region) || !PtInRect(&region, point) || region.right <= 0 || region.bottom <= 0) {
         invalid = "outside-canvas";
     } else if (marker <= canvas->last || marker > CCW_MAX_EVENTS) {
@@ -145,7 +152,7 @@ static LRESULT observe(HWND window, Canvas *canvas, UINT message, WPARAM wparam,
     if (invalid) {
         if (fprintf(canvas->trace, "{\"kind\":\"rejected\",\"index\":%lu,\"token\":%lu,\"pid\":%lu,\"receivedNs\":%llu,"
                             "\"detail\":\"%s\"}\n",
-                    (unsigned long)(marker - 1), (unsigned long)canvas->token, (unsigned long)ccw_pid(),
+                    (unsigned long)(marker ? marker - 1 : 0), (unsigned long)canvas->token, (unsigned long)ccw_pid(),
                     (unsigned long long)ccw_now(), invalid) < 0 || fflush(canvas->trace) != 0) {
             canvas->failed = 1;
         }
@@ -415,7 +422,9 @@ int ccw_emit(const CCWinTarget *target, uint32_t marker, int kind, int button, i
         default: return CCW_REJECTED;
     }
     if (point.x < SHRT_MIN || point.x > SHRT_MAX || point.y < SHRT_MIN || point.y > SHRT_MAX) return CCW_GEOMETRY;
-    WPARAM wparam = (WPARAM)(((uint64_t)marker << 32) | (uint64_t)(uint32_t)MAKEWPARAM(modifier, payload));
+    if (target->generation >= CCW_MAX_GENERATION) return CCW_GEOMETRY;
+    uint32_t envelope = marker == CCW_MARK_RELEASE ? marker : (target->generation << CCW_INDEX_BITS) | marker;
+    WPARAM wparam = (WPARAM)(((uint64_t)envelope << 32) | (uint64_t)(uint32_t)MAKEWPARAM(modifier, payload));
     return send(window, message, wparam, MAKELPARAM(point.x, point.y));
 }
 
