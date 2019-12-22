@@ -45,7 +45,8 @@ final class CanvasController: NSObject, NSWindowDelegate {
     private let trace: Trace
     private let surface = CanvasView()
     private let tally = NSTextField(labelWithString: "Received 0 events")
-    private var ready = true
+    private var ready: Bool
+    private let readyButton = NSButton(checkboxWithTitle: "Ready for recipes", target: nil, action: nil)
     private var epoch: UInt64 = 0
     private var lastStatus: CanvasStatus?
     private var armed: CanvasStatus?
@@ -65,10 +66,11 @@ final class CanvasController: NSObject, NSWindowDelegate {
     private var rejectedCount = 0
     private var lastPainted = 0
 
-    init(files: SessionFiles, token: UInt32, controllerPID: Int32) throws {
+    init(files: SessionFiles, token: UInt32, controllerPID: Int32, ready: Bool) throws {
         self.files = files
         self.token = token
         self.controllerPID = controllerPID
+        self.ready = ready
         trace = try Trace(files.url("observed.ndjson"))
         super.init()
     }
@@ -76,11 +78,12 @@ final class CanvasController: NSObject, NSWindowDelegate {
     func show() {
         signal(SIGPIPE, SIG_IGN)
         NSEvent.isMouseCoalescingEnabled = false
-        let toggle = NSButton(checkboxWithTitle: "Ready for recipes", target: self, action: #selector(changeReady(_:)))
-        toggle.state = .on
+        readyButton.target = self
+        readyButton.action = #selector(changeReady(_:))
+        readyButton.state = ready ? .on : .off
         let stop = NSButton(title: "Stop Recipe", target: self, action: #selector(stopRecipe))
         stop.keyEquivalent = "\u{1b}"
-        let controls = NSStackView(views: [toggle, tally, stop])
+        let controls = NSStackView(views: [readyButton, tally, stop])
         controls.orientation = .horizontal
         controls.spacing = 18
         surface.setAccessibilityRole(.group)
@@ -132,6 +135,8 @@ final class CanvasController: NSObject, NSWindowDelegate {
 
     @objc private func changeReady(_ sender: NSButton) {
         ready = sender.state == .on
+        record(CanvasReceipt(kind: "ready", index: nil, token: token, pid: getpid(), receivedNs: uptime(),
+                             point: nil, button: nil, value: ready ? 1 : 0, detail: nil))
         publish()
     }
 
@@ -167,6 +172,10 @@ final class CanvasController: NSObject, NSWindowDelegate {
             command = control
             switch control.command {
             case "stop-test": stopRecipe()
+            case "ready":
+                if !ready { readyButton.performClick(nil) }
+            case "resize":
+                window.setContentSize(NSSize(width: 590, height: 390))
             case "modal":
                 let alert = NSAlert()
                 alert.messageText = "Canvas test sheet"

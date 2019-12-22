@@ -13,18 +13,19 @@ app.setActivationPolicy(.regular)
 do {
     switch args.first {
     case "--canvas":
-        guard args.count == 4, let token = UInt32(args[2]), token > 0, token <= 0x7FFF_FFFF,
-              let controller = Int32(args[3]), controller == getppid(), controller > 1 else {
+        guard args.count == 5, let token = UInt32(args[2]), token > 0, token <= 0x7FFF_FFFF,
+              let controller = Int32(args[3]), controller == getppid(), controller > 1,
+              ["ready", "waiting"].contains(args[4]) else {
             throw CraftError("Canvas requires a live Click Craft controller.")
         }
         let files = SessionFiles(URL(fileURLWithPath: args[1], isDirectory: true))
-        let canvas = try CanvasController(files: files, token: token, controllerPID: controller)
+        let canvas = try CanvasController(files: files, token: token, controllerPID: controller, ready: args[4] == "ready")
         app.finishLaunching()
         canvas.show()
         withExtendedLifetime(canvas) { app.run() }
     case "--fixture":
         guard args.count == 4, let scenario = Scenario(rawValue: args[3]), scenario != .interactive else {
-            throw CraftError("Use --fixture RECIPE NEW_DIRECTORY complete|focus|focus-held|stop|modal|crash.")
+            throw CraftError("Use --fixture RECIPE NEW_DIRECTORY complete|focus|focus-held|stop|modal|resize|crash|ready-timeout|ready-release.")
         }
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
@@ -34,10 +35,12 @@ do {
             switch result {
             case .success(let receipt):
                 let expected: StopReason = switch scenario {
-                case .complete: .complete
+                case .complete, .readyRelease: .complete
                 case .focus, .focusHeld: .focusLost
                 case .stop: .stopped
                 case .modal: .interrupted
+                case .readyTimeout: .readyTimeout
+                case .resize: .geometryChanged
                 case .crash, .interactive: .backendFailure
                 }
                 exit(receipt.reason == expected ? 0 : 3)

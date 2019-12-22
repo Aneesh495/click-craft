@@ -17,6 +17,7 @@ ACTIONS = {"down", "up", "drag", "scroll"}
 SCENARIOS = {
     "complete": "complete", "focus": "focusLost", "focus-held": "focusLost",
     "modal": "interrupted", "stop": "stopped", "crash": "crashed",
+    "resize": "geometryChanged", "ready-timeout": "readyTimeout", "ready-release": "complete",
 }
 MAX_BYTES = 300_000_000
 
@@ -134,7 +135,7 @@ def check_run(root, case, source):
     require(all(second["receivedNs"] >= first["receivedNs"] for first, second in zip(canvas, canvas[1:])),
             "receiver clock moved backward")
     require(bool(canvas) and canvas[-1]["kind"] == "closed", "missing terminal canvas receipt")
-    require(all(row["kind"] in ACTIONS | {"closed", "guard", "cleanup", "reset", "duplicate"} for row in canvas),
+    require(all(row["kind"] in ACTIONS | {"closed", "guard", "cleanup", "reset", "duplicate", "ready"} for row in canvas),
             "rejected or unknown canvas record")
     observed = [row for row in canvas if row["kind"] in ACTIONS]
     closed = parse(directory / "canvas-end.json")
@@ -152,6 +153,16 @@ def check_run(root, case, source):
             duplicates += 1
     require(duplicates == closed["duplicates"], "duplicate count mismatch")
     require("held" not in closed, "canvas closed with a held button")
+    if scenario == "ready-timeout":
+        require(not observed and not box["ready"], "Ready timeout emitted a pointer event")
+        final = parse(directory / "result.json")["result"]
+        require(case["exit"] == 0 and final["reason"] == "readyTimeout" and final["processedCount"] == 0,
+                "Ready timeout did not stop at the conditional step")
+        condition = next(step for step in plan["instructions"] if step["operation"] == "ready")
+        require(final["endedNs"] - final["startedNs"] >= (condition["offsetMs"] + condition["value"]) * 1_000_000,
+                "Ready timeout ended before its declared bound")
+        return {"suppressedDuplicates": duplicates, "reason": "readyTimeout", "planned": plan["inputCount"],
+                "requested": 0, "received": 0}
     require(len(observed) > 0, "no canvas action received")
 
     dispatch, delivery, total, interval_error = [], [], [], []
@@ -214,9 +225,14 @@ def check_run(root, case, source):
         require(final["startedNs"] <= requests[0]["deadlineNs"] and
                 final["endedNs"] >= requests[-1]["requestedNs"], "run timing bounds are invalid")
         require(bool(cleanup) == final["cleanupDispatched"], "cleanup dispatch or receipt mismatch")
-        if scenario == "complete":
+        if scenario in {"complete", "ready-release"}:
             require(len(observed) == plan["inputCount"] and final["processedCount"] == len(plan["instructions"])
                     and not owned and not cleanup, "complete run is missing replay work")
+            if scenario == "ready-release":
+                transitions = [row for row in canvas if row["kind"] == "ready" and row["value"] == 1]
+                require(not box["ready"] and len(transitions) == 1
+                        and receipt["signal"]["timeNs"] <= transitions[0]["receivedNs"] <= requests[0]["requestedNs"],
+                        "ready-gated input ran before the actual control became ready")
         else:
             if scenario in {"focus", "focus-held"}:
                 trap = parse(directory / "decoy.json")
@@ -230,7 +246,9 @@ def check_run(root, case, source):
                 require(0 <= stop_ns <= 100_000_000, "emergency stop SLA missed")
                 stop_ms = round(stop_ns / 1_000_000, 4)
             else:
-                guard_detail = "modal" if scenario == "modal" else "focus-loss"
+                guard_detail = {
+                    "modal": "modal", "resize": "window-resize",
+                }.get(scenario, "focus-loss")
                 guards = [row for row in canvas if row["kind"] == "guard" and row["detail"] == guard_detail
                           and row["receivedNs"] >= requests[0]["requestedNs"]]
                 require(bool(guards) and observed[-1]["receivedNs"] <= guards[0]["receivedNs"],
@@ -240,7 +258,7 @@ def check_run(root, case, source):
     if case["id"] == "full-100000":
         require(len(observed) == 100_000 and resources["wallSeconds"] >= 3600, "full workload did not reach its gate")
         require(len(resources["wholeMachineBattery"]) >= 120, "full workload is missing power samples")
-    if scenario == "complete":
+    if scenario in {"complete", "ready-release"}:
         require(final["endedNs"] - final["startedNs"] >= plan["durationMs"] * 1_000_000,
                 "complete run omitted the terminal dwell")
     return {

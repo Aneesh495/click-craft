@@ -5,6 +5,11 @@ import Darwin
 enum Scenario: String, CaseIterable {
     case complete, focus, stop, modal, crash, interactive
     case focusHeld = "focus-held"
+    case resize
+    case readyTimeout = "ready-timeout"
+    case readyRelease = "ready-release"
+
+    var canvasInitiallyReady: Bool { self != .readyTimeout && self != .readyRelease }
 }
 
 final class LiveRun {
@@ -49,7 +54,8 @@ final class LiveRun {
         try files.write(plan, "plan.json")
         guard let executable = Bundle.main.executableURL else { throw CraftError("Cannot find canvas executable.") }
         process.executableURL = executable
-        process.arguments = ["--canvas", files.directory.path, String(token), String(getpid())]
+        process.arguments = ["--canvas", files.directory.path, String(token), String(getpid()),
+                             scenario.canvasInitiallyReady ? "ready" : "waiting"]
         // Prevent a killed controller from leaving a child holding the caller's pipes open.
         process.standardOutput = ack
         process.standardError = FileHandle.nullDevice
@@ -151,6 +157,11 @@ final class LiveRun {
             phase(result.reason == .complete ? "Checking canvas receipts" : "Stopped: \(result.reason.rawValue)")
             return
         }
+        if scenario == .readyRelease, control == nil, now - runner.startedNs >= 2_200_000_000 {
+            let signal = Control(command: "ready", timeNs: now)
+            control = signal
+            try files.write(signal, "canvas-control.json")
+        }
         if control == nil, runner.requestedCount >= (scenario == .focus ? 16 : 1), now - runner.startedNs >= 140_000_000, scenario != .interactive {
             let signal = Control(command: scenario.rawValue, timeNs: now)
             switch scenario {
@@ -167,13 +178,13 @@ final class LiveRun {
             case .stop:
                 control = signal
                 try files.write(Control(command: "stop-test", timeNs: now), "canvas-control.json")
-            case .modal:
+            case .modal, .resize:
                 control = signal
                 try files.write(signal, "canvas-control.json")
             case .crash:
                 try files.write(signal, "crash.json")
                 kill(getpid(), SIGKILL)
-            case .complete, .interactive: break
+            case .complete, .interactive, .readyTimeout, .readyRelease: break
             }
         }
         runner.tick(at: now)
