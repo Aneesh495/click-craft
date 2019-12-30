@@ -1,5 +1,5 @@
-Click Craft provides a native macOS recipe editor and a separate foreground input test canvas. Its portable command line validates, previews, upgrades, and simulates bounded recipes offline.
+Click Craft provides a native macOS recipe editor and a separate foreground input test canvas. The Windows build provides a native Win32 canvas fixture. The Ubuntu build provides the portable offline CLI.
 
-The live input target is Click Craft Canvas. Use Escape inside the canvas to stop. The editor displays any registered global stop shortcut and the recorded result. See the [measurement protocol](https://github.com/Aneesh495/click-craft/blob/main/docs/MEASUREMENTS.md) for reproducible timing and fault scenarios.
+The live targets are the application's own test canvases. See the [macOS instructions](https://github.com/Aneesh495/click-craft/blob/main/README.md) or [Windows instructions](https://github.com/Aneesh495/click-craft/blob/main/docs/WINDOWS.md). The macOS bundle uses an ad hoc code signature.
 
-The Apple Silicon bundle uses an ad hoc code signature. The SHA-256 manifest identifies the distributed bytes. This preview has open gates for external app targeting, Windows and Wayland live input, representative multi-display and permission transitions, and release notarization. See the [evidence index](https://github.com/Aneesh495/click-craft/blob/main/docs/BUILD-STATUS.md) for exact scope.
+The [build status](https://github.com/Aneesh495/click-craft/blob/main/docs/BUILD-STATUS.md) lists the measured scope. The 100,000-event one-hour gate, Wayland input, external app targeting, physical device transitions, and notarization remain open.

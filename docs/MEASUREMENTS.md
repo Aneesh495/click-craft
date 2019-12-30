@@ -4,7 +4,7 @@ Use a clean checkout and a package embedding its source SHA. Keep the canvas for
 
 | Profile | Workload | Claims |
 | --- | --- | --- |
-| demo | Click and drag, right double click, two focus changes, stop while held, modal while held, controller kill | Exact replay and fail-closed transitions |
+| demo | Click and drag, right double click, two focus changes, stop while held, modal while held, controller kill, resize while held, readiness timeout and readiness release | Exact replay and fail-closed transitions |
 | pilot | 600 pulses at 72 ms intervals | Timing and acknowledgments over about 43 seconds |
 | full | 50,000 pulses at 72 ms intervals | 100,000 canvas receipts and one hour of run time |
 
