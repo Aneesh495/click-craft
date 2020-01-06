@@ -9,7 +9,7 @@ public struct Request: Codable, Equatable, Sendable {
 
 public enum StopReason: String, Codable, Equatable, Sendable {
     case complete, stopped, paused, focusLost, geometryChanged, permissionLost, deadlineMiss,
-         readyTimeout, backendFailure, auditFailure, heldTooLong, clockReset, sessionExpired, interrupted
+         readyTimeout, pixelTimeout, backendFailure, auditFailure, heldTooLong, clockReset, sessionExpired, interrupted
 }
 
 public struct RunResult: Codable, Equatable, Sendable {
@@ -26,12 +26,14 @@ public protocol RunSink: AnyObject {
     func check() -> StopReason?
     var acceptsInput: Bool { get }
     func isReady() -> Bool
+    func matchesPixel(_ color: SwatchColor) -> Bool
     func emit(_ request: Request) throws
     func release(_ owner: Request) -> Bool
 }
 
 public extension RunSink {
     var acceptsInput: Bool { true }
+    func matchesPixel(_ color: SwatchColor) -> Bool { false }
 }
 
 public final class Runner {
@@ -88,14 +90,14 @@ public final class Runner {
             finish(.deadlineMiss, at: time)
             return
         }
-        if instruction.operation == .ready {
+        if instruction.operation.isCondition {
             let began = conditionalStart ?? time
             conditionalStart = began
             if time - began >= UInt64(instruction.value) * 1_000_000 {
-                finish(.readyTimeout, at: time)
+                finish(instruction.operation == .pixel ? .pixelTimeout : .readyTimeout, at: time)
                 return
             }
-            if sink.isReady() {
+            if instruction.color.map(sink.matchesPixel) ?? (instruction.operation == .ready && sink.isReady()) {
                 delay += time - began
                 conditionalStart = nil
                 processedCount += 1
@@ -118,7 +120,7 @@ public final class Runner {
             case .down: held = (requested, request)
             case .drag: if let owned = held { held = (owned.since, request) }
             case .up: held = nil
-            case .scroll, .ready: break
+            case .scroll, .ready, .pixel: break
             }
         } catch {
             finish(.backendFailure, at: max(time, now()))

@@ -155,6 +155,7 @@ struct Editor: View {
     private func operationLabel(_ item: Instruction) -> String {
         switch item.operation {
         case .ready: return "Wait for Ready (\(item.value) ms)"
+        case .pixel: return "Wait for \(item.color?.rawValue ?? "swatch") (\(item.value) ms)"
         case .scroll: return "Scroll \(item.value) lines"
         default: return "\(item.button?.rawValue.capitalized ?? "") \(item.operation.rawValue)"
         }

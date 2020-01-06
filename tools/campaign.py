@@ -51,7 +51,7 @@ def run_case(app, root, case, profile):
     next_sample = 30
     started = time.monotonic()
     resources = resource.getrusage(resource.RUSAGE_CHILDREN)
-    timeout = {"demo": 18, "pilot": 100, "full": 3660}[profile]
+    timeout = {"pilot": 100, "full": 3660}.get(profile, 18)
     timed_out = False
     with (root / (case + ".command.log")).open("wb") as log:
         process = subprocess.Popen([str(app), "--fixture", str(recipe), str(trace), scenario],
@@ -66,7 +66,7 @@ def run_case(app, root, case, profile):
                 if elapsed >= next_sample:
                     samples.append({"offsetSeconds": round(elapsed, 3), "battery": battery()})
                     next_sample += 30
-                time.sleep(.05 if profile == "demo" else .2)
+                time.sleep(.2 if profile in {"pilot", "full"} else .05)
             code = process.wait(timeout=3)
         except BaseException:
             # Keep intentional crash scope separate from a cancelled or timed-out campaign.

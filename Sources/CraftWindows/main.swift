@@ -62,7 +62,7 @@ final class WindowsSink: RunSink {
         case .up: op = Int32(CCW_UP)
         case .drag: op = Int32(CCW_DRAG)
         case .scroll: op = Int32(CCW_SCROLL)
-        case .ready: throw CraftError("A condition has no Win32 pointer message.")
+        case .ready, .pixel: throw CraftError("A condition has no Win32 pointer message.")
         }
         try handle.write(contentsOf: fileEncoder.encode(request) + Data([10]))
         let button: Int32 = action.button == .right ? Int32(CCW_RIGHT) : Int32(CCW_LEFT)
@@ -123,6 +123,9 @@ func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) thr
     let bytes = try RecipeLoader.read(recipe)
     let plan = try Planner.compile(RecipeLoader.load(bytes))
     guard plan.inputCount > 0 else { throw CraftError("A fixture requires at least one pointer action.") }
+    guard !plan.instructions.contains(where: { $0.operation == .pixel }) else {
+        throw CraftError("The Windows canvas does not support pixel waits.")
+    }
     guard !FileManager.default.fileExists(atPath: destination.path) else { throw CraftError("Use a new output directory.") }
     try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
     try bytes.write(to: destination.appendingPathComponent("recipe.json"), options: .atomic)

@@ -16,9 +16,12 @@ CASE_MATRIX = {
     "ready-release": ("ready-release", "wait-ready.json"),
     "pilot-1200": ("complete", "pilot"),
     "full-100000": ("complete", "full"),
+    "pixel-timeout": ("pixel-timeout", "wait-pixel.json"),
+    "pixel-release": ("pixel-release", "wait-pixel.json"),
 }
 PROFILES = {
-    "demo": tuple(CASE_MATRIX)[:-2],
+    "demo": tuple(CASE_MATRIX)[:10],
+    "pixel": ("pixel-timeout", "pixel-release"),
     "pilot": ("pilot-1200",),
     "full": ("full-100000",),
 }

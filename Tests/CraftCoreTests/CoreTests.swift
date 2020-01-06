@@ -4,6 +4,7 @@ import Foundation
 final class TestSink: RunSink {
     var failure: StopReason?
     var ready = true
+    var sampledRGB: Int?
     var emitError = false
     var cleanupWorks = true
     var sent: [Request] = []
@@ -11,6 +12,7 @@ final class TestSink: RunSink {
 
     func check() -> StopReason? { failure }
     func isReady() -> Bool { ready }
+    func matchesPixel(_ color: SwatchColor) -> Bool { sampledRGB.map(color.matches) == true }
     func emit(_ request: Request) throws {
         if emitError { throw CraftError("Test sink is unavailable.") }
         sent.append(request)
@@ -142,6 +144,23 @@ let checks: [(String, () throws -> Void)] = [
         let runner = Runner(plan: plan, start: 0, sink: sink, now: { 0 })
         for step in 0...8 { runner.tick(at: UInt64(step) * 2_000_000) }
         try expect(runner.result?.reason == .readyTimeout && sink.sent.isEmpty, "False ready condition posted")
+    }),
+    ("pixel conditions require a matching sample or expire without input", {
+        let plan = try compile(versionTwo(#""main":{"op":"sequence","steps":["pixel","click"]},"pixel":{"op":"wait-pixel","color":"teal","timeoutMs":15},"click":{"op":"click","at":{"x":0.5,"y":0.5}}"#))
+        try expect(plan.inputCount == 2 && plan.worstCaseMs == plan.durationMs + 15, "Incorrect pixel condition bounds")
+        let sink = TestSink()
+        sink.sampledRGB = SwatchColor.amber.rgb
+        let stalled = Runner(plan: plan, start: 0, sink: sink, now: { 0 })
+        stalled.tick(at: 0)
+        stalled.tick(at: 15_000_000)
+        try expect(stalled.result?.reason == .pixelTimeout && sink.sent.isEmpty, "Wrong color released pointer input")
+        let live = Runner(plan: plan, start: 0, sink: sink, now: { 0 })
+        live.tick(at: 0)
+        sink.sampledRGB = SwatchColor.teal.rgb
+        live.tick(at: 5_000_000)
+        live.tick(at: 5_000_000)
+        try expect(sink.sent.count == 1 && sink.sent[0].deadlineNs == 5_000_000, "Pixel release lost its deadline")
+        try reject(versionTwo(#""main":{"op":"wait-pixel","color":"purple","timeoutMs":5}"#), "swatch color")
     }),
     ("backend failure finishes without retries", {
         let plan = try compile(versionTwo(#""main":{"op":"click","at":{"x":0.5,"y":0.5}}"#))
