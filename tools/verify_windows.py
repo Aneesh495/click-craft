@@ -13,7 +13,8 @@ def verify(root, expected_source=None):
     bound = parse(root / "run.json", 65_536)
     if expected_source:
         require(bound["source"] == expected_source, "Windows source identity mismatch")
-    result = parse(root / "result.json", 65_536)
+    scenario = bound["scenario"]
+    result = None if scenario == "crash" else parse(root / "result.json", 65_536)
     plan = replay(parse(root / "recipe.json", 262_144))
     compare(plan, parse(root / "plan.json"), "independent Windows plan mismatch")
     expected = [(index, op) for index, op in enumerate(plan["instructions"]) if op["operation"] in ACTIONS]
@@ -28,9 +29,12 @@ def verify(root, expected_source=None):
     require(records and records[-1]["kind"] == "closed" and records[-1]["rejected"] == 0,
             "Windows trace lacks a clean closing observation")
     require(not any(row["kind"] == "rejected" for row in records), "Windows rejected a submitted request")
-    require(records[-1]["value"] == len(received) and len(received) > 0, "Windows terminal count mismatch")
-    require(result["childExit"] == 0, "Windows receiver exited unsuccessfully")
-    require(result["result"]["requestedCount"] == len(received), "Windows result count mismatch")
+    require(records[-1]["value"] == len(received), "Windows terminal count mismatch")
+    if result:
+        require(result["childExit"] == 0, "Windows receiver exited unsuccessfully")
+        require(result["result"]["requestedCount"] == len(received), "Windows result count mismatch")
+    else:
+        require(not (root / "result.json").exists(), "crashed Windows controller wrote a normal result")
 
     lease = None
     delivery = []
@@ -57,10 +61,32 @@ def verify(root, expected_source=None):
     cleanup = [row for row in records if row["kind"] == "cleanup"]
     resets = [row for row in records if row["kind"] == "reset"]
     signal_ms = None
-    reason = result["result"]["reason"]
-    if bound["scenario"] == "complete":
+    reason = result["result"]["reason"] if result else "crashed"
+    readiness = [row for row in records if row["kind"] == "ready"]
+    if scenario in {"ready-timeout", "ready-release"}:
+        require(bound["initiallyReady"] is False and readiness and readiness[0]["value"] == 0,
+                "Windows canvas did not begin with Ready off")
+    if scenario == "ready-timeout":
+        condition = next(step for step in plan["instructions"] if step["operation"] == "ready")
+        final = result["result"]
+        require(reason == "readyTimeout" and not received and all(row["value"] == 0 for row in readiness),
+                "Windows Ready timeout emitted input or changed Ready")
+        require(final["endedNs"] - final["startedNs"] >= (condition["offsetMs"] + condition["value"]) * 1_000_000,
+                "Windows Ready timeout ended before its bound")
+    elif scenario == "crash":
+        crash = parse(root / "crash.json", 65_536)["timeNs"]
+        require(len(received) == 1 and lease == "left" and not cleanup and len(resets) == 1,
+                "Windows crash did not leave one observed press for the canvas to clear")
+        require(resets[0]["button"] == lease and resets[0]["detail"] == "controller-exited"
+                and records[-1]["detail"] == "controller-exited", "Windows owner monitor did not clear the press")
+        require(0 <= resets[0]["receivedNs"] - crash <= 500_000_000, "Windows crash recovery exceeded 500 ms")
+    elif scenario in {"complete", "ready-release"}:
         require(reason == "complete" and len(received) == len(expected) and lease is None and not cleanup and not resets,
                 "Windows replay was incomplete")
+        if scenario == "ready-release":
+            require(len(readiness) == 2 and readiness[-1]["value"] == 1
+                    and result["signalNs"] <= readiness[-1]["receivedNs"] <= requests[0]["requestedNs"],
+                    "Windows pointer input preceded the Ready transition")
     else:
         require(len(received) < len(expected) and lease is not None and len(resets) == 1 and resets[0]["button"] == lease,
                 "Windows interrupt failed to stop and release")

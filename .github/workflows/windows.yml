@@ -42,20 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $bins = (swift build --show-bin-path).Trim()
-          $exe = Join-Path $bins 'click-craft-win.exe'
-          New-Item -ItemType Directory .evidence | Out-Null
-          & $exe --fixture examples/first-run.json .evidence/win-complete complete
-          if ($LASTEXITCODE -ne 0) { throw "Windows canvas replay failed" }
-          python tools/verify_windows.py .evidence/win-complete
-          if ($LASTEXITCODE -ne 0) { throw "Windows replay did not verify" }
-          & $exe --fixture examples/guard-hold.json .evidence/win-focus focus
-          if ($LASTEXITCODE -ne 0) { throw "Windows focus guard failed" }
-          python tools/verify_windows.py .evidence/win-focus
-          if ($LASTEXITCODE -ne 0) { throw "Windows focus guard did not verify" }
-          & $exe --fixture examples/guard-hold.json .evidence/win-stop stop
-          if ($LASTEXITCODE -ne 0) { throw "Windows emergency stop failed" }
-          python tools/verify_windows.py .evidence/win-stop
-          if ($LASTEXITCODE -ne 0) { throw "Windows emergency stop did not verify" }
+          & ./tools/windows-fixture.ps1 -Bin $bins -Examples examples -Evidence .evidence -Source $env:GITHUB_SHA
       - name: Preserve native Windows outcomes
         if: always()
         uses: actions/upload-artifact@v4
