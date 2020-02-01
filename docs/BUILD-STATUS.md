@@ -14,7 +14,10 @@ Click Craft is a preview. The macOS editor and Windows fixture target their own 
 | Semantic evidence rejection | Passed | [Eleven negative controls](../tools/negative.py) |
 | Full 100,000-event and one-hour workload | Open | A 1,200-event pilot passed. Local endurance attempts stopped when foreground focus changed. Hosted Macs failed to receive the first submitted event |
 | Physical device hotplug, screen sleep, mixed DPI and permission withdrawal | Unverified on representative hardware | [Measurement protocol](MEASUREMENTS.md), [fault assumptions](ARCHITECTURE.md) |
-| Wayland live input, external app targeting, pixel conditions and optional recording | Open | [Platform scope](ARCHITECTURE.md) |
+| Wayland live input, external app targeting and optional recording | Open | [Platform scope](ARCHITECTURE.md) |
+| macOS pixel condition | Targeted native profile | The swatch audit records the sampled sRGB value. [Recipe](../examples/wait-pixel.json) |
+| Win32 Ready and controller crash | Targeted Windows cases | The native window records the Ready transition and controller-exit reset. [Windows fixture](../tools/windows-fixture.ps1) |
+| Hosted build provenance | Preview 3 packages | [Attestation verification](PROVENANCE.md) |
 | Developer ID signing and notarization | Open | Apple Silicon bundles use an ad hoc signature |
 | Full project size and history gates | Open | The releases deliver preview scope |
 

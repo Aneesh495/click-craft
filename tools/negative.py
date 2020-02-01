@@ -52,6 +52,31 @@ def omit_case(campaign):
     campaign["expected"].pop()
 
 
+
+def pixel_control_cases():
+    emitted = Path("pixel-release")
+    timed_out = Path("pixel-timeout")
+
+    def sample(records, **fields):
+        next(row for row in reversed(records) if row["kind"] == "pixel").update(fields)
+
+    def shorten(receipt):
+        receipt["result"]["endedNs"] = receipt["result"]["startedNs"] + 1
+
+    return [
+        ("wrong-pixel", lambda p: change_trace(p / emitted / "observed.ndjson",
+                                               lambda rows: sample(rows, value=0xBE7A10)),
+         "pixel release lacks a matching sampled color", True),
+        ("outside-swatch", lambda p: change_trace(p / emitted / "observed.ndjson",
+                                                   lambda rows: sample(rows, detail="other-window")),
+         "pixel sample lacks the authorized swatch identity", True),
+        ("early-timeout", lambda p: change_json(p / timed_out / "result.json", shorten),
+         "timeout ended before its declared bound", True),
+        ("late-control", lambda p: change_json(p / emitted / "result.json",
+                                                lambda row: row["signal"].update(timeNs=row["finalTimeNs"])),
+         "pointer request precedes the matching pixel sample", True),
+    ]
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -83,6 +108,11 @@ def main():
         ("input", lambda p: change_json(p / prefix / "recipe.json", lambda row: row.update(name="wrong")),
          "input identity mismatch", True),
     ]
+    profile = json.loads(baseline.stdout)["profile"]
+    if profile == "pixel":
+        controls = pixel_control_cases()
+    elif profile != "demo":
+        sys.exit("Use a demo or pixel campaign as the negative-control baseline.")
     outcomes = []
     with tempfile.TemporaryDirectory(dir=args.root.parent, prefix=".negative-") as scratch:
         tree = Path(scratch) / "case"

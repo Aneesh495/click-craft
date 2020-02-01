@@ -10,7 +10,7 @@ winget install --id Swift.Toolchain -e --version 6.3.3
 
 The fixture checks the foreground HWND, owning process, per-run token, client geometry, and window DPI. A bounded acknowledgement comes from the Win32 window procedure and a separate observation log. Click states, drags and wheel deltas use Win32 messages scoped to the companion window. Desktop-wide `SendInput` and other app windows are outside this capability. The app does not raise process integrity or change system activation policy. Windows can deny message delivery across integrity boundaries. [SendMessageTimeoutW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw), [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput), [Swift for Windows](https://www.swift.org/install/windows/).
 
-The fixture accepts `complete`, `focus`, and `stop` scenarios. Use `examples/guard-hold.json` for focus and stop. Press **Escape** in the canvas to close it during a manual run. An active Ready checkbox and a profile editor are currently macOS capabilities. Both live fixtures require logged-in desktops.
+The fixture accepts `complete`, `focus`, `stop`, `ready-timeout`, `ready-release`, and `crash` scenarios. Use `examples/guard-hold.json` for focus, stop and crash. Use `examples/wait-ready.json` for both Ready checks. During an ordinary run, press **R** in the focused canvas to toggle Ready or **Escape** to close it. The crash fixture terminates only its own controller and leaves the canvas to observe the process handle and clear its held state. Both live fixtures require logged-in desktops.
 
 From a source checkout:
 
