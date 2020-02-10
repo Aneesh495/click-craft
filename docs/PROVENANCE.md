@@ -1,9 +1,9 @@
 # Verify a release package
 
-Download an archive and `SHA256SUMS` from the release and verify its digest. The macOS, Windows, and Ubuntu archives also have GitHub Actions build attestations for preview 3 and later. Verify the archive and bind it to the release workflow and exact tag with GitHub CLI.
+Download an archive and `SHA256SUMS` from the release and verify its digest. The macOS, Windows, and Ubuntu archives also have GitHub Actions build attestations for preview 4 and later. Verify the archive and bind it to the release workflow and exact tag with GitHub CLI.
 
 ```sh
-tag=v0.1.0-preview.3
+tag=v0.1.0-preview.4
 gh attestation verify Click-Craft-macos-arm64.zip \
   --repo Aneesh495/click-craft \
   --signer-workflow Aneesh495/click-craft/.github/workflows/release.yml \

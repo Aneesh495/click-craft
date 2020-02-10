@@ -22,8 +22,11 @@ foreach ($case in $cases) {
     $record = Join-Path $root.FullName $case.id
     $recipe = Join-Path $Examples ($case.recipe + ".json")
     & $fixture --fixture $recipe $record $case.scenario
-    if ($LASTEXITCODE -ne $case.exitCode) { throw "Windows canvas failed at $($case.id) with exit $LASTEXITCODE" }
+    $code = $LASTEXITCODE
+    if ($code -ne $case.exitCode) { throw "Windows canvas failed at $($case.id) with exit $code" }
     if ($case.scenario -eq "crash") {
+        $launcher = ConvertTo-Json @{ exitCode = $code } -Compress
+        Set-Content -LiteralPath (Join-Path $record "launcher.json") -Value $launcher -Encoding utf8
         $trace = Join-Path $record "observed.ndjson"
         $limit = [DateTime]::UtcNow.AddSeconds(3)
         do {

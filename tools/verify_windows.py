@@ -9,6 +9,11 @@ from oracle import parse, replay
 from verify import ACTIONS, compare, lines, require, stats
 
 
+def observed_before_crash(received, crash, reset, closed):
+    return (received[-1]["receivedNs"] <= crash <= reset["receivedNs"] <= closed["receivedNs"]
+            <= crash + 500_000_000)
+
+
 def verify(root, expected_source=None):
     bound = parse(root / "run.json", 65_536)
     if expected_source:
@@ -61,6 +66,8 @@ def verify(root, expected_source=None):
     cleanup = [row for row in records if row["kind"] == "cleanup"]
     resets = [row for row in records if row["kind"] == "reset"]
     signal_ms = None
+    recovery_ms = None
+    reset_cause = None
     reason = result["result"]["reason"] if result else "crashed"
     readiness = [row for row in records if row["kind"] == "ready"]
     if scenario in {"ready-timeout", "ready-release"}:
@@ -77,9 +84,18 @@ def verify(root, expected_source=None):
         crash = parse(root / "crash.json", 65_536)["timeNs"]
         require(len(received) == 1 and lease == "left" and not cleanup and len(resets) == 1,
                 "Windows crash did not leave one observed press for the canvas to clear")
-        require(resets[0]["button"] == lease and resets[0]["detail"] == "controller-exited"
-                and records[-1]["detail"] == "controller-exited", "Windows owner monitor did not clear the press")
-        require(0 <= resets[0]["receivedNs"] - crash <= 500_000_000, "Windows crash recovery exceeded 500 ms")
+        require(parse(root / "launcher.json", 65_536)["exitCode"] == 73,
+                "Windows launcher did not observe the intentional crash exit")
+        reset_cause = resets[0]["detail"]
+        require(resets[0]["button"] == lease and reset_cause in {"controller-exited", "focus-loss"}
+                and records[-1]["detail"] == "controller-exited", "Windows crash did not trigger guarded cleanup")
+        require(observed_before_crash(received, crash, resets[0], records[-1]),
+                "Windows crash recovery exceeded 500 ms or had impossible ordering")
+        if reset_cause == "focus-loss":
+            require(any(row["kind"] == "guard" and row["detail"] == "focus-loss"
+                        and crash <= row["receivedNs"] <= resets[0]["receivedNs"] for row in records),
+                    "Windows crash did not have a matching native focus-loss observation")
+        recovery_ms = (resets[0]["receivedNs"] - crash) / 1_000_000
     elif scenario in {"complete", "ready-release"}:
         require(reason == "complete" and len(received) == len(expected) and lease is None and not cleanup and not resets,
                 "Windows replay was incomplete")
@@ -103,8 +119,12 @@ def verify(root, expected_source=None):
             signal_ms = signal_ns / 1_000_000
         else:
             raise ValueError("Unknown Windows scenario")
-    return {"verified": True, "source": bound["source"], "scenario": bound["scenario"], "reason": reason, "requested": len(requests),
-            "received": len(received), "requestToCanvasMs": stats(delivery), "stopMs": signal_ms}
+    summary = {"verified": True, "source": bound["source"], "scenario": bound["scenario"], "reason": reason,
+               "requested": len(requests), "received": len(received), "requestToCanvasMs": stats(delivery),
+               "stopMs": signal_ms}
+    if scenario == "crash":
+        summary.update(crashRecoveryMs=recovery_ms, resetCause=reset_cause)
+    return summary
 
 
 def main():
