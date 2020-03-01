@@ -40,7 +40,28 @@ foreach ($case in $cases) {
 }
 
 $unsupported = Join-Path $root.FullName "rejected-pixel"
-& $fixture --fixture (Join-Path $Examples "wait-pixel.json") $unsupported complete
-if ($LASTEXITCODE -ne 2 -or (Test-Path -LiteralPath $unsupported)) {
-    throw "Windows failed to reject a pixel recipe before starting a native session"
+$start = [System.Diagnostics.ProcessStartInfo]::new()
+$start.FileName = $fixture
+$start.UseShellExecute = $false
+$start.RedirectStandardError = $true
+foreach ($value in @("--fixture", (Join-Path $Examples "wait-pixel.json"), $unsupported, "complete")) {
+    $start.ArgumentList.Add($value)
+}
+$negative = [System.Diagnostics.Process]::Start($start)
+try {
+    $errorText = $negative.StandardError.ReadToEndAsync()
+    if (!$negative.WaitForExit(5000)) {
+        $negative.Kill()
+        throw "The unsupported Windows pixel check timed out"
+    }
+    $stderr = $errorText.GetAwaiter().GetResult().Trim()
+    $started = Test-Path -LiteralPath $unsupported
+    $receipt = ConvertTo-Json @{ exitCode = $negative.ExitCode; stderr = $stderr; startedSession = $started } -Compress
+    Set-Content -LiteralPath (Join-Path $root.FullName "rejected-pixel.json") -Value $receipt -Encoding utf8
+    if ($negative.ExitCode -ne 2 -or $started -or $stderr -notmatch "does not support pixel waits") {
+        throw "Windows failed to reject a pixel recipe before starting a native session"
+    }
+    Write-Output $receipt
+} finally {
+    $negative.Dispose()
 }

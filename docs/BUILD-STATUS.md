@@ -17,7 +17,7 @@ Click Craft is a preview. The macOS editor and Windows fixture target their own 
 | Wayland live input, external app targeting and optional recording | Open | [Platform scope](ARCHITECTURE.md) |
 | macOS pixel condition | Targeted native profile | The swatch audit records the sampled sRGB value. [Recipe](../examples/wait-pixel.json) |
 | Win32 Ready and controller crash | Targeted Windows cases | The native window records the Ready transition and controller-exit reset. [Windows fixture](../tools/windows-fixture.ps1) |
-| Hosted build provenance | Preview 4 packages | [Attestation verification](PROVENANCE.md) |
+| Hosted build provenance | Preview 5 packages | [Attestation verification](PROVENANCE.md) |
 | Developer ID signing and notarization | Open | Apple Silicon bundles use an ad hoc signature |
 | Full project size and history gates | Open | The releases deliver preview scope |
 
