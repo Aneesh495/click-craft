@@ -1,4 +1,6 @@
+#if canImport(CoreFoundation)
 import CoreFoundation
+#endif
 import Foundation
 
 public struct CraftError: Error, LocalizedError, Equatable {
@@ -244,9 +246,18 @@ public enum RecipeLoader {
         return value
     }
 
+    private static func numeric(_ raw: Any?) -> Double? {
+        guard let number = raw as? NSNumber else { return nil }
+        #if canImport(CoreFoundation)
+        guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        #else
+        guard String(cString: number.objCType) != "c" else { return nil }
+        #endif
+        return number.doubleValue
+    }
+
     private static func integer(_ raw: Any?, _ range: ClosedRange<Int>, _ label: String) throws -> Int {
-        guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-              let value = Int(exactly: number.doubleValue), range.contains(value) else {
+        guard let number = numeric(raw), let value = Int(exactly: number), range.contains(value) else {
             throw CraftError("\(label) must be an integer in \(range).")
         }
         return value
@@ -256,11 +267,10 @@ public enum RecipeLoader {
         let value = try object(raw, label)
         try fields(value, required: ["x", "y"])
         func unit(_ key: String) throws -> Double {
-            guard let number = value[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                  (0.001...0.999).contains(number.doubleValue) else {
+            guard let number = numeric(value[key]), (0.001...0.999).contains(number) else {
                 throw CraftError("\(label).\(key) must be in 0.001...0.999.")
             }
-            return number.doubleValue
+            return number
         }
         return Point(x: try unit("x"), y: try unit("y"))
     }
