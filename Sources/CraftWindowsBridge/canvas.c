@@ -14,6 +14,7 @@
 
 #define CCW_MARK_RELEASE UINT32_MAX
 #define CCW_MESSAGE_FINISH (WM_APP + 19)
+#define CCW_MESSAGE_DECOY (WM_APP + 20)
 #define CCW_RECEIPT_BASE 0x43434654
 #define CCW_TOKEN_PROPERTY L"ClickCraft.Token"
 #define CCW_GENERATION_PROPERTY L"ClickCraft.Generation"
@@ -23,6 +24,7 @@
 typedef struct {
     FILE *trace;
     HANDLE owner;
+    HWND decoy;
     uint32_t owner_pid;
     uint32_t token;
     uint32_t generation;
@@ -223,6 +225,18 @@ static LRESULT CALLBACK canvas_proc(HWND window, UINT message, WPARAM wparam, LP
                 invalidate(window, canvas, "hold-watchdog");
             }
             return 0;
+        case CCW_MESSAGE_DECOY:
+            if (wparam == canvas->token && lparam == (LPARAM)canvas->owner_pid && GetForegroundWindow() == window) {
+                canvas->decoy = CreateWindowExW(0, L"STATIC", L"Click Craft Windows Focus Decoy",
+                                               WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 360, 160,
+                                               NULL, NULL, GetModuleHandleW(NULL), NULL);
+                if (canvas->decoy) {
+                    ShowWindow(canvas->decoy, SW_SHOWNORMAL);
+                    SetForegroundWindow(canvas->decoy);
+                    if (GetForegroundWindow() == canvas->decoy) return CCW_RECEIPT_BASE;
+                }
+            }
+            return 0;
         case CCW_MESSAGE_FINISH:
             if (wparam == canvas->token && lparam == (LPARAM)canvas->owner_pid) {
                 canvas->ending = "finished";
@@ -233,6 +247,7 @@ static LRESULT CALLBACK canvas_proc(HWND window, UINT message, WPARAM wparam, LP
         case WM_CLOSE: canvas->ending = "operator-close"; DestroyWindow(window); return 0;
         case WM_DESTROY:
             canvas->armed = 0;
+            if (canvas->decoy && IsWindow(canvas->decoy)) DestroyWindow(canvas->decoy);
             KillTimer(window, 1);
             reset(canvas, canvas->ending);
             RemovePropW(window, CCW_TOKEN_PROPERTY);
@@ -328,7 +343,7 @@ static BOOL CALLBACK find_canvas(HWND window, LPARAM pointer) {
 static int snapshot(CCWinTarget *target) {
     HWND window = (HWND)(uintptr_t)target->handle;
     if (!identity(window, target->pid, target->token)) return CCW_UNAVAILABLE;
-    if (!IsWindowVisible(window) || GetForegroundWindow() != window) return CCW_FOCUS_LOST;
+    if (!IsWindowVisible(window) || IsIconic(window) || GetForegroundWindow() != window) return CCW_FOCUS_LOST;
     RECT size;
     POINT corner = {0, 0};
     if (!GetClientRect(window, &size) || !ClientToScreen(window, &corner)) return CCW_UNAVAILABLE;
@@ -404,10 +419,10 @@ int ccw_emit(const CCWinTarget *target, uint32_t marker, int kind, int button, i
     return send(window, message, wparam, MAKELPARAM(point.x, point.y));
 }
 
-int ccw_minimize(const CCWinTarget *target) {
+int ccw_switch_to_decoy(const CCWinTarget *target) {
     HWND window = (HWND)(uintptr_t)target->handle;
-    if (!identity(window, target->pid, target->token)) return CCW_UNAVAILABLE;
-    return ShowWindowAsync(window, SW_MINIMIZE) ? CCW_OK : CCW_REJECTED;
+    if (ccw_check(target) != CCW_OK) return CCW_UNAVAILABLE;
+    return send(window, CCW_MESSAGE_DECOY, target->token, (LPARAM)ccw_pid());
 }
 
 int ccw_finish(const CCWinTarget *target) {

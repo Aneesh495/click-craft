@@ -31,7 +31,7 @@ int ccw_canvas(const char *path, uint32_t token, uint32_t owner);
 int ccw_find(uint32_t canvas, uint32_t token, CCWinTarget *target);
 int ccw_check(const CCWinTarget *target);
 int ccw_emit(const CCWinTarget *target, uint32_t marker, int kind, int button, int value, double x, double y);
-int ccw_minimize(const CCWinTarget *target);
+int ccw_switch_to_decoy(const CCWinTarget *target);
 int ccw_finish(const CCWinTarget *target);
 
 #endif

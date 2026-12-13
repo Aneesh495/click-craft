@@ -144,7 +144,9 @@ func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) thr
             if scenario == .stop {
                 runner.stop(.stopped, at: now)
             } else {
-                guard ccw_minimize(&sink.target) == Int32(CCW_OK) else { throw CraftError("Cannot minimize the canvas.") }
+                guard ccw_switch_to_decoy(&sink.target) == Int32(CCW_OK) else {
+                    throw CraftError("Windows denied the foreground test switch.")
+                }
             }
         }
         runner.tick(at: now)
