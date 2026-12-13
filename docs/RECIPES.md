@@ -8,6 +8,7 @@ A version 2 recipe contains a name, an entry node, a node map and optional typed
 | repeat | step, count | Repeat one reference 1 to 60,000 times |
 | wait | ms | Advance the planned clock |
 | wait-ready | timeoutMs | Wait for the canvas Ready checkbox for up to 10 seconds |
+| wait-pixel | color, timeoutMs | Sample the macOS canvas signal swatch until it matches amber or teal |
 | click, double | at | Press and release once or twice |
 | down, up | at | Begin or finish ownership of one button |
 | drag | from, to, ms, segments | Press, interpolate 1 to 120 positions, release |
@@ -25,3 +26,6 @@ Version 1 is a flat `steps` array. Import or run it directly. Save and export em
 2. [Legacy right-button double click](../examples/legacy.json). Upgrade with the CLI and compare each `instructions` array. [The test executable](../Tests/CraftCoreTests/CoreTests.swift) checks that migration preserves timings and click-state values.
 3. [Wait for Ready](../examples/wait-ready.json). During the opening delay, uncheck **Ready for recipes** in the foreground canvas. Toggle it before the timeout to allow the last click. [The canvas](../Sources/CraftDesktop/Canvas.swift) publishes the boolean and [the runner](../Sources/CraftCore/Runner.swift) maintains the timeout.
 4. [Recover a held press](../examples/guard-hold.json). Switch focus during the hold. The old run ends and the canvas clears the latch. Return to the editor, validate the recipe, and arm a fresh run. Inspect the [focus and cleanup logic](../Sources/CraftDesktop/QuartzSink.swift) and the [independent replay](../tools/verify.py).
+
+
+Use [wait-pixel.json](../examples/wait-pixel.json) or the **Wait for the signal swatch** preset on macOS. Arm the recipe and choose **Show Teal** inside the canvas. It samples a two-point square in the center of its own swatch with an sRGB backing context. The receipt records the RGB value used to resolve the condition. Windows rejects the pixel operation before it starts a native session. Offline simulation assumes modeled conditions match immediately.

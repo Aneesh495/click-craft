@@ -160,7 +160,7 @@ final class LiveRun {
             return
         }
         if (scenario == .readyRelease || scenario == .pixelRelease), control == nil,
-           now - runner.startedNs >= 2_200_000_000 {
+           now - runner.startedNs >= (scenario == .pixelRelease ? 180_000_000 : 2_200_000_000) {
             let signal = Control(command: scenario == .readyRelease ? "ready" : "teal", timeNs: now)
             control = signal
             try files.write(signal, "canvas-control.json")

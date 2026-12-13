@@ -16,8 +16,8 @@ CASE_MATRIX = {
     "ready-release": ("ready-release", "wait-ready.json"),
     "pilot-1200": ("complete", "pilot"),
     "full-100000": ("complete", "full"),
-    "pixel-timeout": ("pixel-timeout", "wait-pixel.json"),
-    "pixel-release": ("pixel-release", "wait-pixel.json"),
+    "pixel-timeout": ("pixel-timeout", "pixel-fixture"),
+    "pixel-release": ("pixel-release", "pixel-fixture"),
 }
 PROFILES = {
     "demo": tuple(CASE_MATRIX)[:10],
@@ -47,6 +47,10 @@ def workload(case):
         content = json.dumps(paced(50_000, 62), indent=2, sort_keys=True).encode() + b"\n"
     elif reference == "pilot":
         content = json.dumps(paced(600, 62), indent=2, sort_keys=True).encode() + b"\n"
+    elif reference == "pixel-fixture":
+        sample = json.loads((ROOT / "examples/wait-pixel.json").read_bytes())
+        sample["nodes"]["signal"]["timeoutMs"] = 800
+        content = json.dumps(sample, indent=2, sort_keys=True).encode() + b"\n"
     else:
         content = (ROOT / "examples" / reference).read_bytes()
     return scenario, content

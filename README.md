@@ -30,6 +30,6 @@ make verify EVIDENCE=.evidence/demo-01
 
 The native demo briefly brings the tool's own windows to the foreground. It requires an interactive macOS session and event-posting permission. Offline commands work without either.
 
-See the [recipe reference](docs/RECIPES.md), [architecture](docs/ARCHITECTURE.md), [runbook](docs/RUNBOOK.md), and [measurement protocol](docs/MEASUREMENTS.md).
+See the [package provenance instructions](docs/PROVENANCE.md), [recipe reference](docs/RECIPES.md), [architecture](docs/ARCHITECTURE.md), [runbook](docs/RUNBOOK.md), and [measurement protocol](docs/MEASUREMENTS.md).
 
 Click Craft is released under the [MIT License](LICENSE).

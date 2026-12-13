@@ -52,12 +52,18 @@ private final class SwatchView: NSView {
     func sample() -> Int? {
         guard bounds.width >= 4, bounds.height >= 4 else { return nil }
         let patch = NSRect(x: bounds.midX - 1, y: bounds.midY - 1, width: 2, height: 2)
-        guard let image = bitmapImageRepForCachingDisplay(in: patch) else { return nil }
-        cacheDisplay(in: patch, to: image)
-        guard let sample = image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB),
-              sample.alphaComponent >= 0.99 else { return nil }
-        let channels = [sample.redComponent, sample.greenComponent, sample.blueComponent]
-        return channels.reduce(0) { ($0 << 8) | Int((min(1, max(0, $1)) * 255).rounded()) }
+        var pixels = [UInt8](repeating: 0, count: 16)
+        return pixels.withUnsafeMutableBufferPointer { buffer in
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: buffer.baseAddress, width: 2, height: 2, bitsPerComponent: 8,
+                                          bytesPerRow: 8, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                              CGBitmapInfo.byteOrder32Big.rawValue) else { return nil }
+            context.translateBy(x: -patch.minX, y: -patch.minY)
+            displayIgnoringOpacity(patch, in: NSGraphicsContext(cgContext: context, flipped: false))
+            guard buffer[3] == 255 else { return nil }
+            return Int(buffer[0]) << 16 | Int(buffer[1]) << 8 | Int(buffer[2])
+        }
     }
 }
 
@@ -111,6 +117,7 @@ final class CanvasController: NSObject, NSWindowDelegate {
         stop.keyEquivalent = "\u{1b}"
         swatchButton.target = self
         swatchButton.action = #selector(changeSwatch)
+        swatchButton.setAccessibilityHelp("The signal swatch is currently amber.")
         swatch.setAccessibilityElement(false)
         let controls = NSStackView(views: [readyButton, swatch, swatchButton, tally, stop])
         swatch.widthAnchor.constraint(equalToConstant: 22).isActive = true

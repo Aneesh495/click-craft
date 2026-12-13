@@ -5,6 +5,7 @@ Use a clean checkout and a package embedding its source SHA. Keep the canvas for
 | Profile | Workload | Claims |
 | --- | --- | --- |
 | demo | Click and drag, right double click, two focus changes, stop while held, modal while held, controller kill, resize while held, readiness timeout and readiness release | Exact replay and fail-closed transitions |
+| pixel | Bounded macOS swatch timeout and release | Zero pointer events on timeout and two after the matching sampled color |
 | pilot | 600 pulses at 72 ms intervals | Timing and acknowledgments over about 43 seconds |
 | full | 50,000 pulses at 72 ms intervals | 100,000 canvas receipts and one hour of run time |
 
@@ -14,6 +15,8 @@ make negative EVIDENCE=.evidence/demo-01
 make acceptance PROFILE=pilot EVIDENCE=.evidence/pilot-01
 make acceptance PROFILE=full EVIDENCE=.evidence/full-01
 make verify EVIDENCE=.evidence/full-01
+make acceptance PROFILE=pixel EVIDENCE=.evidence/pixel-01
+make negative EVIDENCE=.evidence/pixel-01
 make scheduler-bench
 ```
 
