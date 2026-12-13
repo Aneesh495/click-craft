@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "name": "Held-button recovery",
+  "entry": "main",
+  "nodes": {
+    "main": {"op": "sequence", "steps": ["press", "hold", "release", "future"]},
+    "press": {"op": "down", "at": {"x": 0.42, "y": 0.51}},
+    "hold": {"op": "wait", "ms": 1200},
+    "release": {"op": "up", "at": {"x": 0.42, "y": 0.51}},
+    "future": {"op": "click", "at": {"x": 0.72, "y": 0.55}}
+  }
+}

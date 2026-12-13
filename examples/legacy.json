@@ -1,0 +1,5 @@
+{"version":1,"name":"Legacy pulse","steps":[
+  {"op":"click","at":{"x":0.35,"y":0.45}},
+  {"op":"wait","ms":40},
+  {"op":"double","at":{"x":0.65,"y":0.55},"button":"right"}
+]}
