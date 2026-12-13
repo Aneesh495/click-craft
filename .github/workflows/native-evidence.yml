@@ -8,11 +8,12 @@ on:
         options: [demo, pilot, full]
         default: demo
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   quartz:
+    permissions:
+      contents: write
     runs-on: macos-15
     timeout-minutes: 68
     env:
