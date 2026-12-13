@@ -11,11 +11,14 @@ CASE_MATRIX = {
     "stop-held": ("stop", "guard-hold.json"),
     "modal-held": ("modal", "guard-hold.json"),
     "controller-crash": ("crash", "guard-hold.json"),
+    "resize-held": ("resize", "guard-hold.json"),
+    "ready-timeout": ("ready-timeout", "wait-ready.json"),
+    "ready-release": ("ready-release", "wait-ready.json"),
     "pilot-1200": ("complete", "pilot"),
     "full-100000": ("complete", "full"),
 }
 PROFILES = {
-    "demo": tuple(CASE_MATRIX)[:7],
+    "demo": tuple(CASE_MATRIX)[:-2],
     "pilot": ("pilot-1200",),
     "full": ("full-100000",),
 }
