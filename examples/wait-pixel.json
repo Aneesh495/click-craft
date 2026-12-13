@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "Teal swatch releases a click",
+  "entry": "main",
+  "nodes": {
+    "main": {"op": "sequence", "steps": ["signal", "click"]},
+    "signal": {"op": "wait-pixel", "color": "teal", "timeoutMs": 3500},
+    "click": {"op": "click", "at": {"x": 0.5, "y": 0.5}}
+  }
+}

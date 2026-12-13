@@ -38,12 +38,38 @@ final class CanvasView: NSView {
     }
 }
 
+private final class SwatchView: NSView {
+    var color = SwatchColor.amber
+
+    override func draw(_ dirtyRect: NSRect) {
+        let rgb = color.rgb
+        NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
+                green: CGFloat((rgb >> 8) & 255) / 255,
+                blue: CGFloat(rgb & 255) / 255, alpha: 1).setFill()
+        bounds.fill()
+    }
+
+    func sample() -> Int? {
+        guard bounds.width >= 4, bounds.height >= 4 else { return nil }
+        let patch = NSRect(x: bounds.midX - 1, y: bounds.midY - 1, width: 2, height: 2)
+        guard let image = bitmapImageRepForCachingDisplay(in: patch) else { return nil }
+        cacheDisplay(in: patch, to: image)
+        guard let sample = image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB),
+              sample.alphaComponent >= 0.99 else { return nil }
+        let channels = [sample.redComponent, sample.greenComponent, sample.blueComponent]
+        return channels.reduce(0) { ($0 << 8) | Int((min(1, max(0, $1)) * 255).rounded()) }
+    }
+}
+
 final class CanvasController: NSObject, NSWindowDelegate {
     private let files: SessionFiles
     private let token: UInt32
     private let controllerPID: Int32
     private let trace: Trace
     private let surface = CanvasView()
+    private let swatch = SwatchView()
+    private let swatchButton = NSButton(title: "Show Teal", target: nil, action: nil)
+    private var sampledRGB: Int?
     private let tally = NSTextField(labelWithString: "Received 0 events")
     private var ready: Bool
     private let readyButton = NSButton(checkboxWithTitle: "Ready for recipes", target: nil, action: nil)
@@ -83,7 +109,12 @@ final class CanvasController: NSObject, NSWindowDelegate {
         readyButton.state = ready ? .on : .off
         let stop = NSButton(title: "Stop Recipe", target: self, action: #selector(stopRecipe))
         stop.keyEquivalent = "\u{1b}"
-        let controls = NSStackView(views: [readyButton, tally, stop])
+        swatchButton.target = self
+        swatchButton.action = #selector(changeSwatch)
+        swatch.setAccessibilityElement(false)
+        let controls = NSStackView(views: [readyButton, swatch, swatchButton, tally, stop])
+        swatch.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        swatch.heightAnchor.constraint(equalToConstant: 18).isActive = true
         controls.orientation = .horizontal
         controls.spacing = 18
         surface.setAccessibilityRole(.group)
@@ -100,7 +131,7 @@ final class CanvasController: NSObject, NSWindowDelegate {
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Click Craft Canvas"
         window.contentView = stack
-        window.contentMinSize = NSSize(width: 490, height: 280)
+        window.contentMinSize = NSSize(width: 590, height: 280)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
@@ -140,6 +171,15 @@ final class CanvasController: NSObject, NSWindowDelegate {
         publish()
     }
 
+    @objc private func changeSwatch() {
+        swatch.color = swatch.color == .amber ? .teal : .amber
+        swatchButton.title = swatch.color == .amber ? "Show Teal" : "Show Amber"
+        swatchButton.setAccessibilityHelp("The signal swatch is currently \(swatch.color.rawValue).")
+        swatch.needsDisplay = true
+        sampledRGB = nil
+        publish()
+    }
+
     @objc private func stopRecipe() {
         let signal = Control(command: "stop", timeNs: uptime())
         do {
@@ -151,11 +191,16 @@ final class CanvasController: NSObject, NSWindowDelegate {
 
     private func publish() {
         guard let bounds = screenBounds(surface), let window else { return }
+        if sampledRGB == nil, let rgb = swatch.sample() {
+            record(CanvasReceipt(kind: "pixel", index: nil, token: token, pid: getpid(), receivedNs: uptime(),
+                                 point: nil, button: nil, value: rgb, detail: "signal-swatch"))
+            sampledRGB = rgb
+        }
         let snapshot = CanvasStatus(token: token, pid: getpid(), epoch: epoch,
                                     focused: window.isKeyWindow && window.isVisible && !faulted,
                                     modal: window.attachedSheet != nil,
                                     ready: ready && !inputRevoked && !faulted,
-                                    bounds: bounds, displays: screenDisplays(), displayIDs: displayIDs())
+                                    sampledRGB: sampledRGB, bounds: bounds, displays: screenDisplays(), displayIDs: displayIDs())
         guard snapshot != lastStatus else { return }
         do {
             try files.write(snapshot, "canvas.json")
@@ -174,6 +219,8 @@ final class CanvasController: NSObject, NSWindowDelegate {
             case "stop-test": stopRecipe()
             case "ready":
                 if !ready { readyButton.performClick(nil) }
+            case "teal":
+                if swatch.color == .amber { swatchButton.performClick(nil) }
             case "resize":
                 window.setContentSize(NSSize(width: 590, height: 390))
             case "modal":
@@ -284,7 +331,7 @@ final class CanvasController: NSObject, NSWindowDelegate {
             syntheticHeldAt = nil
         case .drag:
             surface.trail.append(location)
-        case .scroll, .ready: break
+        case .scroll, .ready, .pixel: break
         }
         surface.last = location
         surface.count += 1

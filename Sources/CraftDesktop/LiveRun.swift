@@ -8,6 +8,8 @@ enum Scenario: String, CaseIterable {
     case resize
     case readyTimeout = "ready-timeout"
     case readyRelease = "ready-release"
+    case pixelTimeout = "pixel-timeout"
+    case pixelRelease = "pixel-release"
 
     var canvasInitiallyReady: Bool { self != .readyTimeout && self != .readyRelease }
 }
@@ -157,8 +159,9 @@ final class LiveRun {
             phase(result.reason == .complete ? "Checking canvas receipts" : "Stopped: \(result.reason.rawValue)")
             return
         }
-        if scenario == .readyRelease, control == nil, now - runner.startedNs >= 2_200_000_000 {
-            let signal = Control(command: "ready", timeNs: now)
+        if (scenario == .readyRelease || scenario == .pixelRelease), control == nil,
+           now - runner.startedNs >= 2_200_000_000 {
+            let signal = Control(command: scenario == .readyRelease ? "ready" : "teal", timeNs: now)
             control = signal
             try files.write(signal, "canvas-control.json")
         }
@@ -184,7 +187,7 @@ final class LiveRun {
             case .crash:
                 try files.write(signal, "crash.json")
                 kill(getpid(), SIGKILL)
-            case .complete, .interactive, .readyTimeout, .readyRelease: break
+            case .complete, .interactive, .readyTimeout, .readyRelease, .pixelTimeout, .pixelRelease: break
             }
         }
         runner.tick(at: now)

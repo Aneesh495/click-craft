@@ -11,6 +11,7 @@ struct CanvasStatus: Codable, Equatable {
     let focused: Bool
     let modal: Bool
     let ready: Bool
+    let sampledRGB: Int?
     let bounds: Rect
     let displays: [Display]
     let displayIDs: [UInt32]

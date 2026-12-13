@@ -34,11 +34,25 @@ public enum Button: String, Codable, Sendable {
     case left, right
 }
 
+public enum SwatchColor: String, Codable, Sendable {
+    case amber, teal
+
+    public var rgb: Int { self == .amber ? 0xBE7A10 : 0x167B72 }
+
+    public func matches(_ sampled: Int) -> Bool {
+        guard (0...0xFFFFFF).contains(sampled) else { return false }
+        return [16, 8, 0].allSatisfy { shift in
+            abs(((sampled >> shift) & 255) - ((rgb >> shift) & 255)) <= 5
+        }
+    }
+}
+
 public enum Node: Equatable, Sendable {
     case sequence([String])
     case repeatNode(String, Int)
     case wait(Int)
     case waitForReady(Int)
+    case waitForPixel(SwatchColor, Int)
     case click(Point, Button, Bool)
     case down(Point, Button)
     case up(Point, Button)
@@ -186,6 +200,12 @@ public enum RecipeLoader {
         case "wait-ready":
             try fields(raw, required: ["op", "timeoutMs"])
             return .waitForReady(try ms("timeoutMs", 5...10_000))
+        case "wait-pixel":
+            try fields(raw, required: ["op", "color", "timeoutMs"])
+            guard let value = raw["color"] as? String, let color = SwatchColor(rawValue: value) else {
+                throw CraftError("The canvas swatch color must be amber or teal.")
+            }
+            return .waitForPixel(color, try ms("timeoutMs", 5...10_000))
         case "click", "double", "down", "up":
             try fields(raw, required: ["op", "at"], optional: ["button"])
             let location = try at("at")

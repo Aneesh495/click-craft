@@ -65,6 +65,7 @@ enum Preset: String, CaseIterable, Identifiable {
     case first = "Click and drag"
     case right = "Right-button double click"
     case ready = "Wait for the canvas"
+    case pixel = "Wait for the signal swatch"
 
     var id: String { rawValue }
 
@@ -74,6 +75,7 @@ enum Preset: String, CaseIterable, Identifiable {
         case .first: example = "first-run"
         case .right: example = "legacy"
         case .ready: example = "wait-ready"
+        case .pixel: example = "wait-pixel"
         }
         if let path = Bundle.main.url(forResource: example, withExtension: "json"),
            let text = try? String(contentsOf: path, encoding: .utf8) { return text }

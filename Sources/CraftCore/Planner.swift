@@ -1,7 +1,9 @@
 import Foundation
 
 public enum Operation: String, Codable, Sendable {
-    case down, up, drag, scroll, ready
+    case down, up, drag, scroll, ready, pixel
+
+    public var isCondition: Bool { self == .ready || self == .pixel }
 }
 
 public struct Instruction: Codable, Equatable, Sendable {
@@ -10,13 +12,16 @@ public struct Instruction: Codable, Equatable, Sendable {
     public let point: Point?
     public let button: Button?
     public let value: Int
+    public let color: SwatchColor?
 
-    public init(offsetMs: Int, operation: Operation, point: Point? = nil, button: Button? = nil, value: Int = 0) {
+    public init(offsetMs: Int, operation: Operation, point: Point? = nil, button: Button? = nil, value: Int = 0,
+                color: SwatchColor? = nil) {
         self.offsetMs = offsetMs
         self.operation = operation
         self.point = point
         self.button = button
         self.value = value
+        self.color = color
     }
 }
 
@@ -102,10 +107,9 @@ public enum Planner {
             case .wait(let duration):
                 try advance(duration)
             case .waitForReady(let timeout):
-                guard held == nil else { throw CraftError("Release the button before waiting for the canvas.") }
-                reserve += timeout
-                try advance(0)
-                try append(.ready, value: timeout, gap: 0)
+                try condition(.ready, timeout)
+            case .waitForPixel(let color, let timeout):
+                try condition(.pixel, timeout, color: color)
             case .click(let point, let button, let twice):
                 for click in 1...(twice ? 2 : 1) {
                     try append(.down, point, button, value: click)
@@ -137,8 +141,14 @@ public enum Planner {
             }
         }
 
+        mutating func condition(_ operation: Operation, _ timeout: Int, color: SwatchColor? = nil) throws {
+            guard held == nil else { throw CraftError("Release the button before waiting for the canvas.") }
+            reserve += timeout
+            try append(operation, value: timeout, gap: 0, color: color)
+        }
+
         mutating func append(_ operation: Operation, _ point: Point? = nil, _ button: Button? = nil,
-                             value: Int = 0, gap: Int = Limits.gap) throws {
+                             value: Int = 0, gap: Int = Limits.gap, color: SwatchColor? = nil) throws {
             switch operation {
             case .down:
                 guard held == nil, let button else { throw CraftError("Only one button can be held at a time.") }
@@ -146,12 +156,12 @@ public enum Planner {
             case .up, .drag:
                 guard let previous = held, previous.0 == button else { throw CraftError("No matching held button.") }
                 if operation == .up { held = nil }
-            case .scroll, .ready: break
+            case .scroll, .ready, .pixel: break
             }
             guard instructions.count < Limits.actions else { throw CraftError("Instruction count exceeds the limit.") }
-            if operation != .ready { inputCount += 1 }
+            if !operation.isCondition { inputCount += 1 }
             instructions.append(Instruction(offsetMs: time, operation: operation, point: point, button: button,
-                                            value: value))
+                                            value: value, color: color))
             try advance(gap)
         }
 

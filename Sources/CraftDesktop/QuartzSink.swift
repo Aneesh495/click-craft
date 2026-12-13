@@ -69,6 +69,10 @@ final class QuartzSink: RunSink {
 
     func isReady() -> Bool { current?.ready == true }
 
+    func matchesPixel(_ color: SwatchColor) -> Bool {
+        current?.sampledRGB.map(color.matches) == true
+    }
+
     func emit(_ request: Request) throws {
         let marker = UInt32(request.index + 1)
         guard pending == nil, let event = build(request.instruction, mark: marker) else {

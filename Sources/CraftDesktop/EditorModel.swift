@@ -170,6 +170,7 @@ final class EditorModel: ObservableObject {
         case .interrupted: return "stopped because the desktop or canvas was interrupted"
         case .geometryChanged: return "paused after canvas geometry changed"
         case .readyTimeout: return "stopped while waiting for Ready"
+        case .pixelTimeout: return "stopped while waiting for the signal swatch"
         default: return "stopped (\(reason.rawValue))"
         }
     }

@@ -55,7 +55,7 @@ def replay(recipe):
     events, cursor, reserve, visits = [], 0, 0, 0
     owned = None
 
-    def add(operation, point=None, button=None, amount=0, gap=5):
+    def add(operation, point=None, button=None, amount=0, gap=5, color=None):
         nonlocal cursor, owned
         if operation == "down":
             if owned is not None:
@@ -66,7 +66,7 @@ def replay(recipe):
                 fail("invalid release or drag ownership")
             if operation == "up":
                 owned = None
-        if operation in ("scroll", "ready") and owned is not None:
+        if operation in ("scroll", "ready", "pixel") and owned is not None:
             fail("operation while pressed")
         event = {"operation": operation, "offsetMs": cursor, "value": amount}
         if point is not None:
@@ -75,6 +75,8 @@ def replay(recipe):
             event["point"] = point
         if button is not None:
             event["button"] = button
+        if color is not None:
+            event["color"] = color
         events.append(event)
         cursor += gap
         if len(events) > 120_000:
@@ -100,10 +102,18 @@ def replay(recipe):
                 expand(node["step"], stack)
         elif op == "wait":
             cursor += value(node, "ms", "milliseconds")
-        elif op == "wait-ready":
+        elif op in {"wait-ready", "wait-pixel"}:
             timeout = value(node, "timeoutMs", "milliseconds")
+            if type(timeout) is not int or not 5 <= timeout <= 10_000:
+                fail("condition timeout out of bounds")
             reserve += timeout
-            add("ready", amount=timeout, gap=0)
+            if op == "wait-ready":
+                add("ready", amount=timeout, gap=0)
+            else:
+                color = node["color"]
+                if color not in {"amber", "teal"}:
+                    fail("unknown signal swatch color")
+                add("pixel", amount=timeout, gap=0, color=color)
         elif op in ("click", "double"):
             point = value(node, "at", "point")
             add("down", point, button, 1)
@@ -141,6 +151,6 @@ def replay(recipe):
         "sourceVersion": version,
         "durationMs": cursor,
         "worstCaseMs": cursor + reserve,
-        "inputCount": sum(event["operation"] != "ready" for event in events),
+        "inputCount": sum(event["operation"] not in {"ready", "pixel"} for event in events),
         "instructions": events,
     }

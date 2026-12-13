@@ -25,7 +25,7 @@ do {
         withExtendedLifetime(canvas) { app.run() }
     case "--fixture":
         guard args.count == 4, let scenario = Scenario(rawValue: args[3]), scenario != .interactive else {
-            throw CraftError("Use --fixture RECIPE NEW_DIRECTORY complete|focus|focus-held|stop|modal|resize|crash|ready-timeout|ready-release.")
+            throw CraftError("Use --fixture RECIPE NEW_DIRECTORY complete|focus|focus-held|stop|modal|resize|crash|ready-timeout|ready-release|pixel-timeout|pixel-release.")
         }
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
@@ -35,11 +35,12 @@ do {
             switch result {
             case .success(let receipt):
                 let expected: StopReason = switch scenario {
-                case .complete, .readyRelease: .complete
+                case .complete, .readyRelease, .pixelRelease: .complete
                 case .focus, .focusHeld: .focusLost
                 case .stop: .stopped
                 case .modal: .interrupted
                 case .readyTimeout: .readyTimeout
+                case .pixelTimeout: .pixelTimeout
                 case .resize: .geometryChanged
                 case .crash, .interactive: .backendFailure
                 }

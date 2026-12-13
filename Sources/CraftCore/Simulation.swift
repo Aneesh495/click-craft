@@ -9,6 +9,7 @@ public enum Simulation {
         final class Sink: RunSink {
             func check() -> StopReason? { nil }
             func isReady() -> Bool { true }
+            func matchesPixel(_ color: SwatchColor) -> Bool { true }
             func emit(_ request: Request) throws {}
             func release(_ owner: Request) -> Bool { true }
         }
