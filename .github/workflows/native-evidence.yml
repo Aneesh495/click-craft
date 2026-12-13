@@ -1,0 +1,54 @@
+name: Mac native evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [demo, pilot, full]
+        default: demo
+
+permissions:
+  contents: read
+
+jobs:
+  quartz:
+    runs-on: macos-15
+    timeout-minutes: 68
+    env:
+      TAG: v0.1.0-preview.1
+      PROFILE: ${{ inputs.profile }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.1.0-preview.1
+      - name: Download the hosted package and check source and digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/craft-download" "$RUNNER_TEMP/craft-unpacked"
+          archive=Click-Craft-macos-arm64.zip
+          gh release download "$TAG" --pattern "$archive" --dir "$RUNNER_TEMP/craft-download"
+          hash=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "Click-Craft-macos-arm64.zip") | .digest')
+          actual=$(shasum -a 256 "$RUNNER_TEMP/craft-download/$archive" | cut -d ' ' -f1)
+          test "$hash" = "sha256:$actual"
+          ditto -x -k "$RUNNER_TEMP/craft-download/$archive" "$RUNNER_TEMP/craft-unpacked"
+          codesign --verify --strict "$RUNNER_TEMP/craft-unpacked/Click Craft.app"
+          test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/craft-unpacked/SOURCE")"
+          "$RUNNER_TEMP/craft-unpacked/Click Craft.app/Contents/MacOS/ClickCraft" --probe
+      - name: Run the foreground workload
+        run: |
+          app="$RUNNER_TEMP/craft-unpacked/Click Craft.app/Contents/MacOS/ClickCraft"
+          caffeinate -di python3 tools/campaign.py --app "$app" --profile "$PROFILE" --output ".evidence/$PROFILE"
+      - name: Independently verify the raw traces
+        run: |
+          set -o pipefail
+          python3 tools/verify.py ".evidence/$PROFILE" --source "$(git rev-parse HEAD)" | tee ".evidence/verified.json"
+      - name: Preserve records including failed runs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ inputs.profile }}-${{ github.run_id }}
+          path: .evidence
+          include-hidden-files: true
+          if-no-files-found: warn
+          compression-level: 6
