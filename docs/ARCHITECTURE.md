@@ -26,8 +26,8 @@ The canvas owns an inert visual press state. It independently clears that state 
 | --- | --- | --- |
 | Apple Silicon macOS | Swift CLI and native recipe editor | Quartz process-targeted Canvas |
 | Linux | Swift CLI | Wayland backend disabled |
-| Windows | Source capability report | SendInput backend disabled |
+| Windows x86-64 | Swift CLI | Separate foreground Win32 Canvas with per-window messages |
 
-The Windows adapter needs an interactive evaluation under UIPI and target privilege differences. Wayland needs user-approved desktop portal negotiation plus a verifiable focus and lease design. The current release has no external app target or background input backend. [Quartz events](https://developer.apple.com/documentation/coregraphics/cgevent), [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput), [XDG RemoteDesktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html).
+The [Windows fixture](WINDOWS.md) uses the documented window-message API and honors the owning process, foreground window and client generation. Its input goes to an inert native test surface. The Windows integrity-level matrix remains open. Wayland needs user-approved desktop portal negotiation plus a verifiable focus and lease design. Both adapters have live targets restricted to their own canvases. [Quartz events](https://developer.apple.com/documentation/coregraphics/cgevent), [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput), [XDG RemoteDesktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html).
 
 See [decisions](DECISIONS.md), the [diagram index](diagrams/README.md), and the [registry](REGISTRY.md).

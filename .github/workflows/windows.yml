@@ -35,7 +35,7 @@ jobs:
           & $cli upgrade examples/legacy.json $upgraded
           if ($LASTEXITCODE -ne 0) { throw "Windows schema upgrade failed" }
           $result = & $cli capabilities | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $result.platform -ne "Windows" -or $result.nativeInput -ne "disabled") {
+          if ($LASTEXITCODE -ne 0 -or $result.platform -ne "Windows" -or $result.nativeInput -ne "foreground-canvas") {
             throw "Windows capability report failed"
           }
       - name: Exercise the foreground Win32 canvas

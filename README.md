@@ -2,11 +2,13 @@
 
 Click Craft is a macOS desktop editor and foreground test canvas for bounded pointer recipes. It provides an offline preview, validates timing and ownership, and records what the native canvas receives independently of what the scheduler submits.
 
-This preview targets its own inert Click Craft Canvas. The portable CLI supports offline validation and simulation. See [build status](docs/BUILD-STATUS.md) for platform and acceptance coverage.
+The macOS editor and Windows fixture target their own inert canvas windows. The portable CLI supports offline validation and simulation. See [build status](docs/BUILD-STATUS.md) for platform and acceptance coverage.
 
 ## Run
 
 Download the macOS archive from [GitHub Releases](https://github.com/Aneesh495/click-craft/releases). Unpack it, open **Click Craft**, and choose **Check Permission** if macOS blocks event posting. Use **Validate and Preview**, then **Arm and Run**. A separate window displays the canvas and received event count. **Escape** in the canvas stops the recipe. The editor shows the registered global stop shortcut.
+
+On Windows, see the [native fixture guide](docs/WINDOWS.md). The Linux package provides the offline CLI.
 
 In the included CLI:
 

@@ -57,7 +57,6 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" "dist/$ARCHIVE"
 
   windows:
-    if: github.ref_name != 'v0.1.0-preview.1'
     runs-on: windows-2025
     timeout-minutes: 18
     env:
@@ -79,7 +78,7 @@ jobs:
           $bins = (swift build -c release --show-bin-path).Trim()
           & "$bins/CraftChecks.exe"
           if ($LASTEXITCODE -ne 0) { throw "Windows core checks failed" }
-          & packaging/windows.ps1 -Bin $bins -Archive "$env:RUNNER_TEMP/Click-Craft-windows-x86_64.zip"
+          & ./packaging/windows.ps1 -Bin $bins -Archive "$env:RUNNER_TEMP/Click-Craft-windows-x86_64.zip"
       - name: Run the extracted package and verify window receipts
         shell: pwsh
         run: |
