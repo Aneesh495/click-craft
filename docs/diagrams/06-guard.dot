@@ -1,0 +1,14 @@
+digraph ClickCraft {
+  graph [rankdir=LR, bgcolor="transparent", labelloc=t, label="Foreground binding", pad=0.25, fontname="Helvetica", fontsize=18];
+  node [shape=box, style="rounded,filled", color="#335574", fillcolor="#e9f1f8", fontname="Helvetica", margin="0.18,0.12"];
+  edge [color="#436683", fontname="Helvetica", fontsize=11];
+  pid [label="Spawned process identity"];
+  focus [label="Foreground and key window"];
+  generation [label="Frozen window generation"];
+  ready [label="Send permitted"];
+  cancel [label="Terminal stop"];
+  pid -> ready;
+  focus -> ready;
+  generation -> ready;
+  ready -> cancel [label="guard changes"];
+}

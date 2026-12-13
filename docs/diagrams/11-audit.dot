@@ -1,0 +1,14 @@
+digraph ClickCraft {
+  graph [rankdir=LR, bgcolor="transparent", labelloc=t, label="Independent verification", pad=0.25, fontname="Helvetica", fontsize=18];
+  node [shape=box, style="rounded,filled", color="#335574", fillcolor="#e9f1f8", fontname="Helvetica", margin="0.18,0.12"];
+  edge [color="#436683", fontname="Helvetica", fontsize=11];
+  source [label="Frozen recipe and source"];
+  oracle [label="Python expansion"];
+  requests [label="Controller request trace"];
+  canvas [label="Canvas receipt trace"];
+  out [label="Coverage and timings"];
+  source -> oracle;
+  oracle -> out;
+  requests -> out;
+  canvas -> out;
+}

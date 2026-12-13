@@ -1,0 +1,15 @@
+digraph ClickCraft {
+  graph [rankdir=LR, bgcolor="transparent", labelloc=t, label="Run boundaries", pad=0.25, fontname="Helvetica", fontsize=18];
+  node [shape=box, style="rounded,filled", color="#335574", fillcolor="#e9f1f8", fontname="Helvetica", margin="0.18,0.12"];
+  edge [color="#436683", fontname="Helvetica", fontsize=11];
+  editor [label="Editor and CLI"];
+  core [label="CraftCore"];
+  sink [label="Quartz adapter"];
+  canvas [label="Independent canvas"];
+  audit [label="Independent verifier"];
+  editor -> core;
+  core -> sink;
+  sink -> canvas;
+  sink -> audit [style=dashed];
+  canvas -> audit [style=dashed];
+}

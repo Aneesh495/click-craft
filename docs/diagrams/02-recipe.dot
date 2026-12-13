@@ -1,0 +1,15 @@
+digraph ClickCraft {
+  graph [rankdir=LR, bgcolor="transparent", labelloc=t, label="Recipe validation", pad=0.25, fontname="Helvetica", fontsize=18];
+  node [shape=box, style="rounded,filled", color="#335574", fillcolor="#e9f1f8", fontname="Helvetica", margin="0.18,0.12"];
+  edge [color="#436683", fontname="Helvetica", fontsize=11];
+  input [label="UTF-8 recipe"];
+  shape [label="Strict field decoding"];
+  audit [label="Static graph audit"];
+  plan [label="Expanded plan"];
+  error [label="Import error"];
+  input -> shape;
+  shape -> audit;
+  audit -> plan;
+  shape -> error;
+  audit -> error;
+}
