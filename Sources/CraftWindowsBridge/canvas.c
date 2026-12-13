@@ -15,9 +15,11 @@
 #define CCW_MARK_RELEASE UINT32_MAX
 #define CCW_MESSAGE_FINISH (WM_APP + 19)
 #define CCW_MESSAGE_DECOY (WM_APP + 20)
+#define CCW_MESSAGE_READY (WM_APP + 21)
 #define CCW_RECEIPT_BASE 0x43434654
 #define CCW_TOKEN_PROPERTY L"ClickCraft.Token"
 #define CCW_GENERATION_PROPERTY L"ClickCraft.Generation"
+#define CCW_READY_PROPERTY L"ClickCraft.Ready"
 #define CCW_CANVAS_CLASS L"ClickCraft.InertCanvas.1"
 #define CCW_MAX_EVENTS 120000
 #define CCW_INDEX_BITS 17
@@ -39,6 +41,7 @@ typedef struct {
     int held;
     int armed;
     int stopped;
+    int ready;
     int failed;
     const char *ending;
 } Canvas;
@@ -54,6 +57,10 @@ uint64_t ccw_now(void) {
 }
 
 uint32_t ccw_pid(void) { return GetCurrentProcessId(); }
+
+void ccw_terminate_fixture_controller(void) {
+    TerminateProcess(GetCurrentProcess(), 73);
+}
 
 void ccw_setup(void) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -179,6 +186,20 @@ static LRESULT observe(HWND window, Canvas *canvas, UINT message, WPARAM wparam,
     return canvas->failed ? 0 : (LRESULT)CCW_RECEIPT_BASE;
 }
 
+static int publish_ready(HWND window, Canvas *canvas, int ready) {
+    if (fprintf(canvas->trace, "{\"kind\":\"ready\",\"token\":%lu,\"pid\":%lu,\"receivedNs\":%llu,\"value\":%d}\n",
+                (unsigned long)canvas->token, (unsigned long)ccw_pid(),
+                (unsigned long long)ccw_now(), ready) < 0 || fflush(canvas->trace) != 0 ||
+        !SetPropW(window, CCW_READY_PROPERTY, (HANDLE)(uintptr_t)(ready + 1))) {
+        canvas->failed = 1;
+        RemovePropW(window, CCW_READY_PROPERTY);
+        return 0;
+    }
+    canvas->ready = ready;
+    InvalidateRect(window, NULL, FALSE);
+    return 1;
+}
+
 static void paint(HWND window, Canvas *canvas) {
     PAINTSTRUCT paint;
     HDC dc = BeginPaint(window, &paint);
@@ -188,8 +209,8 @@ static void paint(HWND window, Canvas *canvas) {
     SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
     SetBkMode(dc, TRANSPARENT);
     wchar_t text[112];
-    swprintf_s(text, sizeof(text) / sizeof(text[0]), L"Received %lu events   |   Esc stops",
-               (unsigned long)canvas->count);
+    swprintf_s(text, sizeof(text) / sizeof(text[0]), L"Received %lu events   |   Ready %ls   |   R toggles   |   Esc stops",
+               (unsigned long)canvas->count, canvas->ready ? L"on" : L"off");
     TextOutW(dc, 18, 15, text, (int)wcslen(text));
     if (canvas->count) {
         int radius = canvas->held ? 8 : 5;
@@ -216,6 +237,10 @@ static LRESULT CALLBACK canvas_proc(HWND window, UINT message, WPARAM wparam, LP
         case WM_MOVE: case WM_SIZE: case WM_DPICHANGED: case WM_DISPLAYCHANGE:
             invalidate(window, canvas, "geometry-change"); break;
         case WM_KEYDOWN:
+            if (wparam == 'R' && !(lparam & (1L << 30))) {
+                publish_ready(window, canvas, !canvas->ready);
+                return 0;
+            }
             if (wparam == VK_ESCAPE) {
                 canvas->stopped = 1;
                 canvas->ending = "operator-stop";
@@ -244,6 +269,11 @@ static LRESULT CALLBACK canvas_proc(HWND window, UINT message, WPARAM wparam, LP
                 }
             }
             return 0;
+        case CCW_MESSAGE_READY:
+            if (wparam == canvas->token && lparam == (LPARAM)canvas->owner_pid && GetForegroundWindow() == window) {
+                if (canvas->ready || publish_ready(window, canvas, 1)) return CCW_RECEIPT_BASE;
+            }
+            return 0;
         case CCW_MESSAGE_FINISH:
             if (wparam == canvas->token && lparam == (LPARAM)canvas->owner_pid) {
                 canvas->ending = "finished";
@@ -259,6 +289,7 @@ static LRESULT CALLBACK canvas_proc(HWND window, UINT message, WPARAM wparam, LP
             reset(canvas, canvas->ending);
             RemovePropW(window, CCW_TOKEN_PROPERTY);
             RemovePropW(window, CCW_GENERATION_PROPERTY);
+            RemovePropW(window, CCW_READY_PROPERTY);
             if (fprintf(canvas->trace, "{\"kind\":\"closed\",\"token\":%lu,\"pid\":%lu,\"receivedNs\":%llu,"
                                      "\"value\":%lu,\"rejected\":%lu,\"detail\":\"%s\"}\n",
                         (unsigned long)canvas->token, (unsigned long)ccw_pid(), (unsigned long long)ccw_now(),
@@ -275,7 +306,7 @@ static LRESULT CALLBACK canvas_proc(HWND window, UINT message, WPARAM wparam, LP
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
-int ccw_canvas(const char *path, uint32_t token, uint32_t owner) {
+int ccw_canvas(const char *path, uint32_t token, uint32_t owner, int ready) {
     if (!path || !token || !owner) return 2;
     wchar_t trace_path[1024];
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, trace_path, 1024)) return 2;
@@ -312,7 +343,7 @@ int ccw_canvas(const char *path, uint32_t token, uint32_t owner) {
                                       NULL, NULL, instance, &canvas);
         if (window && SetPropW(window, CCW_TOKEN_PROPERTY, (HANDLE)(uintptr_t)token) &&
             SetPropW(window, CCW_GENERATION_PROPERTY, (HANDLE)(uintptr_t)canvas.generation) &&
-            SetTimer(window, 1, 20, NULL)) {
+            publish_ready(window, &canvas, ready ? 1 : 0) && SetTimer(window, 1, 20, NULL)) {
             ShowWindow(window, SW_SHOWNORMAL);
             SetForegroundWindow(window);
             UpdateWindow(window);
@@ -432,6 +463,16 @@ int ccw_switch_to_decoy(const CCWinTarget *target) {
     HWND window = (HWND)(uintptr_t)target->handle;
     if (ccw_check(target) != CCW_OK) return CCW_UNAVAILABLE;
     return send(window, CCW_MESSAGE_DECOY, target->token, (LPARAM)ccw_pid());
+}
+
+int ccw_ready(const CCWinTarget *target) {
+    if (ccw_check(target) != CCW_OK) return 0;
+    return (uintptr_t)GetPropW((HWND)(uintptr_t)target->handle, CCW_READY_PROPERTY) == 2;
+}
+
+int ccw_enable_ready(const CCWinTarget *target) {
+    if (ccw_check(target) != CCW_OK) return CCW_UNAVAILABLE;
+    return send((HWND)(uintptr_t)target->handle, CCW_MESSAGE_READY, target->token, (LPARAM)ccw_pid());
 }
 
 int ccw_finish(const CCWinTarget *target) {

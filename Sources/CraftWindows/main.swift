@@ -3,7 +3,11 @@ import CraftWindowsBridge
 import Foundation
 
 enum WindowsScenario: String {
-    case complete, focus, stop
+    case complete, focus, stop, crash
+    case readyTimeout = "ready-timeout"
+    case readyRelease = "ready-release"
+
+    var initiallyReady: Bool { self != .readyTimeout && self != .readyRelease }
 }
 
 struct WindowsDescriptor: Encodable {
@@ -18,6 +22,7 @@ struct WindowsDescriptor: Encodable {
     let dpi: UInt32
     let scenario: WindowsScenario.RawValue
     let source: String
+    let initiallyReady: Bool
     let mode = "win32-canvas-window-message"
 }
 
@@ -51,7 +56,7 @@ final class WindowsSink: RunSink {
         }
     }
 
-    func isReady() -> Bool { true }
+    func isReady() -> Bool { ccw_ready(&target) != 0 }
 
     func emit(_ request: Request) throws {
         let action = request.instruction
@@ -138,14 +143,14 @@ func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) thr
     if executable.pathExtension.isEmpty { executable.appendPathExtension("exe") }
     process.executableURL = executable
     process.arguments = ["--canvas", destination.appendingPathComponent("observed.ndjson").path,
-                         String(token), String(owner)]
+                         String(token), String(owner), scenario.initiallyReady ? "ready" : "waiting"]
     try process.run()
     defer { if process.isRunning { process.terminate() } }
     let target = try arm(process, token: token)
     try save(WindowsDescriptor(handle: target.handle, controller: owner, canvas: target.pid, token: token,
                                generation: target.generation, origin: Point(x: Double(target.left), y: Double(target.top)),
                                width: target.width, height: target.height, dpi: target.dpi, scenario: scenario.rawValue,
-                               source: sourceTag(executable: executable)),
+                               source: sourceTag(executable: executable), initiallyReady: scenario.initiallyReady),
              at: destination.appendingPathComponent("run.json"))
     let sink = try WindowsSink(target, trace: destination.appendingPathComponent("requested.ndjson"))
     let start = ccw_now()
@@ -153,14 +158,27 @@ func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) thr
     var signal: UInt64?
     while runner.result == nil {
         let now = ccw_now()
-        if scenario != .complete, signal == nil, runner.requestedCount > 0, now - start >= 140_000_000 {
+        if scenario == .readyRelease, signal == nil, now - start >= 1_650_000_000 {
             signal = now
-            if scenario == .stop {
+            guard ccw_enable_ready(&sink.target) == Int32(CCW_OK) else {
+                throw CraftError("Windows denied the fixture Ready transition.")
+            }
+        }
+        if signal == nil, runner.requestedCount > 0, now - start >= 140_000_000 {
+            switch scenario {
+            case .stop:
+                signal = now
                 runner.stop(.stopped, at: now)
-            } else {
+            case .focus:
+                signal = now
                 guard ccw_switch_to_decoy(&sink.target) == Int32(CCW_OK) else {
                     throw CraftError("Windows denied the foreground test switch.")
                 }
+            case .crash:
+                try save(["timeNs": now], at: destination.appendingPathComponent("crash.json"))
+                ccw_terminate_fixture_controller()
+                throw CraftError("Windows denied termination of the fixture controller.")
+            case .complete, .readyTimeout, .readyRelease: break
             }
         }
         runner.tick(at: now)
@@ -177,7 +195,9 @@ func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) thr
     print("Windows canvas \(result.reason.rawValue), \(result.requestedCount) acknowledged requests")
     if let lastError = sink.lastError { print("Win32 backend status \(lastError)") }
     let expected: StopReason = switch scenario {
-    case .complete: .complete
+    case .complete, .readyRelease: .complete
+    case .readyTimeout: .readyTimeout
+    case .crash: .backendFailure
     case .stop: .stopped
     case .focus: .focusLost
     }
@@ -189,18 +209,20 @@ do {
     let args = Array(CommandLine.arguments.dropFirst())
     switch args.first {
     case "--canvas":
-        guard args.count == 4, let token = UInt32(args[2]), token > 0, token <= 0x7FFF_FFFF,
-              let owner = UInt32(args[3]) else { throw CraftError("Invalid Windows canvas launch.") }
-        exit(args[1].withCString { ccw_canvas($0, token, owner) })
+        guard args.count == 5, let token = UInt32(args[2]), token > 0, token <= 0x7FFF_FFFF,
+              let owner = UInt32(args[3]), ["ready", "waiting"].contains(args[4]) else {
+            throw CraftError("Invalid Windows canvas launch.")
+        }
+        exit(args[1].withCString { ccw_canvas($0, token, owner, args[4] == "ready" ? 1 : 0) })
     case "--fixture":
         guard args.count == 4, let scenario = WindowsScenario(rawValue: args[3]) else {
-            throw CraftError("Use --fixture RECIPE NEW_DIRECTORY complete|focus|stop.")
+            throw CraftError("Use --fixture RECIPE NEW_DIRECTORY complete|focus|stop|ready-timeout|ready-release|crash.")
         }
         let recipe = URL(fileURLWithPath: args[1])
         let output = URL(fileURLWithPath: args[2], isDirectory: true)
         exit(try fixture(recipe, output, scenario) ? 0 : 3)
     default:
-        print("click-craft-win --fixture RECIPE NEW_DIRECTORY complete|focus|stop")
+        print("click-craft-win --fixture RECIPE NEW_DIRECTORY complete|focus|stop|ready-timeout|ready-release|crash")
         print("The fixture can address its own foreground canvas using Win32 window messages.")
     }
 } catch {

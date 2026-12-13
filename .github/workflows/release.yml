@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   package:
@@ -48,6 +50,10 @@ jobs:
           python3 -c 'import json; d=json.load(open("smoke.json")); assert d["result"]["reason"] == "complete"; assert d["result"]["requestedCount"] == 27'
           printf 'invalid\n' > invalid.json
           if ./click-craft dry-run invalid.json; then exit 1; fi
+      - name: Attest the verified archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/${{ matrix.artifact }}
       - name: Upload to the existing draft preview
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,18 +93,7 @@ jobs:
           if ((Get-Content "$fresh/SOURCE") -ne $env:GITHUB_SHA) { throw "Package source mismatch" }
           $result = & "$fresh/click-craft.exe" simulate "$fresh/examples/first-run.json" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $result.result.requestedCount -ne 27) { throw "Windows offline smoke failed" }
-          $root = New-Item -ItemType Directory .evidence
-          foreach ($case in @('complete', 'legacy', 'focus', 'stop')) {
-            $scenario = $case
-            $recipe = 'guard-hold'
-            if ($case -eq 'complete') { $recipe = 'first-run' }
-            if ($case -eq 'legacy') { $recipe = 'legacy'; $scenario = 'complete' }
-            $record = Join-Path $root.FullName $case
-            & "$fresh/click-craft-win.exe" --fixture "$fresh/examples/$recipe.json" $record $scenario
-            if ($LASTEXITCODE -ne 0) { throw "Windows canvas scenario failed at $case" }
-            python tools/verify_windows.py $record --source $env:GITHUB_SHA
-            if ($LASTEXITCODE -ne 0) { throw "Windows independent replay failed at $case" }
-          }
+          & ./tools/windows-fixture.ps1 -Bin $fresh -Examples "$fresh/examples" -Evidence .evidence -Source $env:GITHUB_SHA
       - name: Preserve Windows receipts
         if: always()
         uses: actions/upload-artifact@v4
@@ -107,6 +102,10 @@ jobs:
           path: .evidence
           include-hidden-files: true
           if-no-files-found: warn
+      - name: Attest the verified Windows archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/Click-Craft-windows-x86_64.zip
       - name: Upload the validated Windows archive
         shell: pwsh
         run: |
