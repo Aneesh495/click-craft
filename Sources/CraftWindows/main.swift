@@ -17,6 +17,7 @@ struct WindowsDescriptor: Encodable {
     let height: Int32
     let dpi: UInt32
     let scenario: WindowsScenario.RawValue
+    let source: String
     let mode = "win32-canvas-window-message"
 }
 
@@ -108,6 +109,16 @@ func arm(_ process: Process, token: UInt32) throws -> CCWinTarget {
     throw CraftError("The canvas did not receive foreground focus in eight seconds. Use an interactive Windows desktop.")
 }
 
+func sourceTag(executable: URL) -> String {
+    let besideExecutable = executable.deletingLastPathComponent().appendingPathComponent("SOURCE")
+    let file = try? RecipeLoader.read(besideExecutable)
+    let stamp = file.flatMap { String(data: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines)
+        ?? ProcessInfo.processInfo.environment["GITHUB_SHA"]
+    guard let stamp, stamp.utf8.count == 40,
+          stamp.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return "development" }
+    return stamp
+}
+
 func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) throws -> Bool {
     let bytes = try RecipeLoader.read(recipe)
     let plan = try Planner.compile(RecipeLoader.load(bytes))
@@ -120,10 +131,9 @@ func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) thr
     let token = UInt32.random(in: 1...0x7FFF_FFFF)
     let owner = ccw_pid()
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
-    if process.executableURL?.pathExtension.isEmpty == true {
-        process.executableURL?.appendPathExtension("exe")
-    }
+    var executable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+    if executable.pathExtension.isEmpty { executable.appendPathExtension("exe") }
+    process.executableURL = executable
     process.arguments = ["--canvas", destination.appendingPathComponent("observed.ndjson").path,
                          String(token), String(owner)]
     try process.run()
@@ -131,7 +141,8 @@ func fixture(_ recipe: URL, _ destination: URL, _ scenario: WindowsScenario) thr
     let target = try arm(process, token: token)
     try save(WindowsDescriptor(handle: target.handle, controller: owner, canvas: target.pid, token: token,
                                generation: target.generation, origin: Point(x: Double(target.left), y: Double(target.top)),
-                               width: target.width, height: target.height, dpi: target.dpi, scenario: scenario.rawValue),
+                               width: target.width, height: target.height, dpi: target.dpi, scenario: scenario.rawValue,
+                               source: sourceTag(executable: executable)),
              at: destination.appendingPathComponent("run.json"))
     let sink = try WindowsSink(target, trace: destination.appendingPathComponent("requested.ndjson"))
     let start = ccw_now()

@@ -9,8 +9,10 @@ from oracle import parse, replay
 from verify import ACTIONS, compare, lines, require, stats
 
 
-def verify(root):
+def verify(root, expected_source=None):
     bound = parse(root / "run.json", 65_536)
+    if expected_source:
+        require(bound["source"] == expected_source, "Windows source identity mismatch")
     result = parse(root / "result.json", 65_536)
     plan = replay(parse(root / "recipe.json", 262_144))
     compare(plan, parse(root / "plan.json"), "independent Windows plan mismatch")
@@ -75,16 +77,17 @@ def verify(root):
             signal_ms = signal_ns / 1_000_000
         else:
             raise ValueError("Unknown Windows scenario")
-    return {"verified": True, "scenario": bound["scenario"], "reason": reason, "requested": len(requests),
+    return {"verified": True, "source": bound["source"], "scenario": bound["scenario"], "reason": reason, "requested": len(requests),
             "received": len(received), "requestToCanvasMs": stats(delivery), "stopMs": signal_ms}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--source")
     args = parser.parse_args()
     try:
-        print(json.dumps(verify(args.root), indent=2, sort_keys=True))
+        print(json.dumps(verify(args.root, args.source), indent=2, sort_keys=True))
     except (OSError, TypeError, ValueError, KeyError, IndexError) as error:
         print(f"Windows verification failed: {error}", file=sys.stderr)
         return 1
