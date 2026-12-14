@@ -11,7 +11,7 @@ func printJSON(_ object: some Encodable) throws {
 func run(_ args: [String]) throws {
     switch args {
     case ["--version"]:
-        print("click-craft 0.1.0-preview.4")
+        print("click-craft 0.1.0-preview.5")
     case ["capabilities"]:
         #if os(macOS)
         try printJSON(["platform": "macOS", "offline": "available", "nativeInput": "check Click Craft.app permissions", "target": "Click Craft Canvas"])
