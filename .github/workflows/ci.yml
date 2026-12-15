@@ -27,3 +27,36 @@ jobs:
           python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["inputCount"] == 27; assert json.load(open(sys.argv[2]))["result"]["reason"] == "complete"' "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/sim.json"
           printf '%s\n' '{"version":1,"name":"bad","steps":[{"op":"up","at":{"x":0.5,"y":0.5}}]}' > "$RUNNER_TEMP/bad.json"
           if "$cli" dry-run "$RUNNER_TEMP/bad.json"; then exit 1; fi
+      - name: Verify links in the extracted archive
+        shell: bash
+        run: |
+          checker="$PWD/tools/package_docs.py"
+          archive="$PWD/$(tools/package.sh "$(swift build --build-system native --show-bin-path)")"
+          fresh=$(mktemp -d "$RUNNER_TEMP/click-craft-docs.XXXXXX")
+          if [[ "$archive" == *.zip ]]; then
+            /usr/bin/ditto -x -k "$archive" "$fresh"
+          else
+            tar -xzf "$archive" -C "$fresh"
+          fi
+          python3 "$checker" "$fresh"
+
+  windows-package-docs:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify links from the extracted Windows archive
+        shell: pwsh
+        run: |
+          $bins = Join-Path $env:RUNNER_TEMP 'fixture-bins'
+          New-Item -ItemType Directory -Path $bins | Out-Null
+          # These inert files exercise documentation staging, not native execution.
+          foreach ($name in @('click-craft.exe', 'click-craft-win.exe')) {
+            Set-Content (Join-Path $bins $name) 'packaging fixture'
+          }
+          $archive = Join-Path $env:RUNNER_TEMP 'Click-Craft-docs.zip'
+          $fresh = Join-Path $env:RUNNER_TEMP 'extracted-click-craft-docs'
+          & ./packaging/windows.ps1 -Bin $bins -Archive $archive
+          Expand-Archive $archive $fresh
+          & python tools/package_docs.py $fresh
+          if ($LASTEXITCODE -ne 0) { throw 'Missing packaged documentation' }

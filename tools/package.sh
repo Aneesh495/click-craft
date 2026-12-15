@@ -9,7 +9,8 @@ stage=$(mktemp -d "$PWD/dist/.craft-stage.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 mkdir "$stage/examples"
 cp examples/*.json "$stage/examples/"
-cp LICENSE README.md "$stage/"
+cp LICENSE "$stage/"
+python3 tools/package_docs.py "$stage" --project "$PWD" --source "$source_sha"
 install -m 755 "$bin/click-craft" "$stage/click-craft"
 printf '%s\n' "$source_sha" > "$stage/SOURCE"
 printf '%s\n' "$version" > "$stage/VERSION"

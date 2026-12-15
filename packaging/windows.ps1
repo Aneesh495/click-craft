@@ -14,10 +14,12 @@ try {
   foreach ($file in @('click-craft.exe', 'click-craft-win.exe')) {
     Copy-Item (Join-Path $Bin $file) $stage
   }
-  foreach ($item in @('LICENSE', 'README.md', 'VERSION', 'examples')) {
+  foreach ($item in @('LICENSE', 'VERSION', 'examples')) {
     Copy-Item (Join-Path $project $item) $stage -Recurse
   }
-  Copy-Item (Join-Path $project 'docs/WINDOWS.md') $stage
+  & python (Join-Path $project 'tools/package_docs.py') $stage --project $project --source $source
+  if ($LASTEXITCODE -ne 0) { throw 'Package documentation failed validation' }
+  Copy-Item (Join-Path $stage 'docs/WINDOWS.md') $stage
   Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $Archive
 } finally {
   Remove-Item -LiteralPath $stage -Recurse
